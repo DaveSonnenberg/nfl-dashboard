@@ -218,12 +218,14 @@ def _probabilities(df: pd.DataFrame, dist: dict) -> pd.DataFrame:
 # player window
 # --------------------------------------------------------------------------
 @st.dialog("Defense game log", width="large")
-def _defense_window(R: dict, market: str, opp: str):
+def _defense_window(R: dict, market: str, opp: str, qb: bool = False):
     import defense_log
     season = int(R["history"]["season"].max())
     kind = {"receptions": "receiving", "rec_yards": "receiving", "carries": "rushing",
             "rush_yards": "rushing", "pass_yards": "passing"}[market]
-    st.markdown(f"### {opp} defense · {kind} allowed · {season}")
+    if qb and kind == "rushing":
+        kind = "qb_rushing"
+    st.markdown(f"### {opp} defense · {kind.replace('qb_', 'QB ')} allowed · {season}")
     defense_log.show(kind, season, opp, history=R["history"], key="pm")
 
 
@@ -241,15 +243,6 @@ def _player_window(R: dict, market: str, r: dict):
                     f"vs book {r['book_p_over']:.0%} → **{r['side']} {r['edge']:+.1%}**, EV {r['ev']:+.1%}")
     st.caption(f"Projection {r['mu']:.1f} · fair line {r['fair']:.1f}" + (f" · {r['Flags']}" if r["Flags"] else ""))
 
-    x, p = pm.distribution(spec, float(r["mu"]), isc)
-    line = r["line"] if pd.notna(r["line"]) else r["fair"]
-    ch = pd.DataFrame({"x": x, "p": p, "side": np.where(x + (0 if isc else 2.5) > line, "Over", "Under")})
-    bars = alt.Chart(ch).mark_bar().encode(
-        x=alt.X("x:Q", title=pm.MARKETS[market]), y=alt.Y("p:Q", title="Probability", axis=alt.Axis(format="%")),
-        color=alt.Color("side:N", scale=alt.Scale(domain=["Under", "Over"], range=["#94a3b8", "#22c55e"]), legend=None),
-        tooltip=[alt.Tooltip("x:Q"), alt.Tooltip("p:Q", format=".1%")])
-    rule = alt.Chart(pd.DataFrame({"x": [line]})).mark_rule(color="#ef4444", strokeWidth=2).encode(x="x:Q")
-    st.altair_chart((bars + rule).properties(height=220), width="stretch")
 
     if market in ("receptions", "rec_yards") and r["opp"] in R["def_role"].index:
         dr = R["def_role"]
@@ -262,6 +255,17 @@ def _player_window(R: dict, market: str, r: dict):
 
     st.markdown("**This season**")
     _game_log(R, r)
+
+    st.markdown("**Probability**")
+    x, p = pm.distribution(spec, float(r["mu"]), isc)
+    line = r["line"] if pd.notna(r["line"]) else r["fair"]
+    ch = pd.DataFrame({"x": x, "p": p, "side": np.where(x + (0 if isc else 2.5) > line, "Over", "Under")})
+    bars = alt.Chart(ch).mark_bar().encode(
+        x=alt.X("x:Q", title=pm.MARKETS[market]), y=alt.Y("p:Q", title="Probability", axis=alt.Axis(format="%")),
+        color=alt.Color("side:N", scale=alt.Scale(domain=["Under", "Over"], range=["#94a3b8", "#22c55e"]), legend=None),
+        tooltip=[alt.Tooltip("x:Q"), alt.Tooltip("p:Q", format=".1%")])
+    rule = alt.Chart(pd.DataFrame({"x": [line]})).mark_rule(color="#ef4444", strokeWidth=2).encode(x="x:Q")
+    st.altair_chart((bars + rule).properties(height=220), width="stretch")
 
 
 def _buildup(market: str, kind: str, d: dict, mu: float) -> str:
@@ -468,7 +472,8 @@ def render():
         if action == "player":
             _player_window(R, market, df.iloc[rows[0]].to_dict())
         else:
-            _defense_window(R, market, df.iloc[cells[0][0]]["opp"])
+            row = df.iloc[cells[0][0]]
+            _defense_window(R, market, row["opp"], qb=row.get("Pos") == "QB")
 
     # ---------------- manual lines (popover in the control row)
     with lines_box:

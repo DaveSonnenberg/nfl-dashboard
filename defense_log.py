@@ -49,6 +49,29 @@ def rushing(season: int, defteam: str, weeks=None) -> tuple[pd.DataFrame, dict]:
     return log, summ
 
 
+def qb_rushing(season: int, defteam: str, weeks=None) -> tuple[pd.DataFrame, dict]:
+    p = _weeks(load_stats(season), weeks)
+    p = p[(p["opponent_team"] == defteam) & (p["position"] == "QB") & ((p["carries"] > 0) | (p["attempts"] > 0))]
+    rows = []
+    for (wk, opp), g in p.groupby(["week", "team"]):
+        q = g.sort_values(["attempts", "carries"], ascending=False)
+        car, yds = g["carries"].sum(), g["rushing_yards"].sum()
+        rows.append({
+            "Wk": wk, "Opp": opp,
+            "QBs": "; ".join(f"{r.player_display_name} {int(r.carries)}-{int(r.rushing_yards)}"
+                             + (f", {int(r.rushing_tds)} TD" if r.rushing_tds else "")
+                             for r in q.itertuples() if r.carries > 0 or r.attempts > 0),
+            "QB car": car, "QB yds": yds, "YPC": yds / max(car, 1), "Rush TD": g["rushing_tds"].sum(),
+        })
+    log = pd.DataFrame(rows)
+    if log.empty:
+        return log, {}
+    log = log.sort_values("Wk")
+    summ = {"games": len(log), "Car": log["QB car"].mean(), "Yds": log["QB yds"].mean(),
+            "YPC": log["QB yds"].sum() / max(log["QB car"].sum(), 1), "TD": log["Rush TD"].mean()}
+    return log, summ
+
+
 def passing(season: int, defteam: str, weeks=None) -> tuple[pd.DataFrame, dict]:
     p = _weeks(load_stats(season), weeks)
     p = p[(p["opponent_team"] == defteam) & (p["attempts"] > 0)]
@@ -108,6 +131,17 @@ def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="r
         c[2].metric("YPC", f"{s['YPC']:.2f}")
         c[3].metric("QB rush yds / g", f"{s['QB yds']:.1f}")
         st.caption("Ball carriers read carries-yards. Car/Yds/YPC = non-QB rushing.")
+    elif kind == "qb_rushing":
+        log, s = qb_rushing(season, defteam, weeks)
+        if log.empty:
+            st.info("No games yet.")
+            return
+        c = st.columns(4)
+        c[0].metric("QB rush yds / g", f"{s['Yds']:.1f}")
+        c[1].metric("QB carries / g", f"{s['Car']:.1f}")
+        c[2].metric("QB YPC", f"{s['YPC']:.2f}")
+        c[3].metric("QB rush TD / g", f"{s['TD']:.2f}")
+        st.caption("QBs read carries-yards (scrambles included; kneels count as carries).")
     elif kind == "passing":
         log, s = passing(season, defteam, weeks)
         if log.empty:

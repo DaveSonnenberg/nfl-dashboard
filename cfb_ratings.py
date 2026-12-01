@@ -94,7 +94,7 @@ def load_plays(season: int) -> pd.DataFrame:
         return p
     p = p[(p["seasonType"] == 2) | (p["seasonType"] == 3)]
     p = p[(p["scrimmage_play"] == True) & (p["kneel_down"] != True) & p["statYardage"].notna()
-          & p["pos_team"].notna() & ~p["type.text"].isin(SKIP)
+          & p["pos_team"].notna() & p["def_pos_team"].notna() & ~p["type.text"].isin(SKIP)
           & (p["pos_score_diff_start"].abs() <= p["period"].map(GT).fillna(999))
           & ~p["type.text"].str.contains("Field Goal|Punt|Kickoff", na=False)]
     p["kind"] = np.where(p["pass"] == 1, "pass", np.where(p["rush"] == 1, "rush", ""))
@@ -109,7 +109,8 @@ def load_plays(season: int) -> pd.DataFrame:
 
 
 def _fit(d: pd.DataFrame, prior=None):
-    teams = sorted(set(d["pos_team"]) | set(d["def_pos_team"]) | (set(prior[0].index) if prior else set()))
+    teams = set(d["pos_team"]) | set(d["def_pos_team"]) | (set(prior[0].index) if prior else set())
+    teams = sorted(t for t in teams if isinstance(t, str))   # ESPN feed occasionally has a blank team
     ix = {t: i for i, t in enumerate(teams)}
     k, n = len(teams), len(d)
     r = np.arange(n)
