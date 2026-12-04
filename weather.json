@@ -8,5 +8,14 @@
   "qb_carries": 0.0,
   "qb_rush_yards": 0.0
  },
- "rain": {}
+ "rain": {},
+ "cold": {
+  "pass_yards": -0.0228,
+  "rec_yards": -0.0256,
+  "receptions": -0.0061,
+  "rush_yards": 0.0449,
+  "carries": 0.027,
+  "qb_carries": 0.0,
+  "qb_rush_yards": 0.0
+ }
 }

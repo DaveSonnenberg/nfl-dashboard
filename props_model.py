@@ -135,11 +135,13 @@ def load_raw(seasons: list[int], current: int | None = None) -> dict:
     sch = nfl.load_schedules(seasons).filter(pl.col("game_type") == "REG").to_pandas()
     sch["fc_wind"] = np.nan
     sch["fc_rain"] = np.nan
+    sch["fc_temp"] = np.nan
     if current is not None:  # forecast wind/rain for upcoming games (Open-Meteo; neutral if unreachable)
         try:
             fc = weather.forecast(sch[sch["season"] == current])
             sch["fc_wind"] = sch["game_id"].map(lambda g: fc.get(g, {}).get("wind", np.nan))
             sch["fc_rain"] = sch["game_id"].map(lambda g: fc.get(g, {}).get("rain", np.nan))
+            sch["fc_temp"] = sch["game_id"].map(lambda g: fc.get(g, {}).get("temp", np.nan))
         except Exception:
             pass
     players = nfl.load_players().select(["gsis_id", "pfr_id", "display_name", "position"]).to_pandas()
@@ -172,6 +174,10 @@ def _games(sch: pd.DataFrame) -> pd.DataFrame:
     a["home_rest"] = sch["home_rest"].to_numpy(float) if "home_rest" in sch else np.nan
     a["away_rest"] = sch["away_rest"].to_numpy(float) if "away_rest" in sch else np.nan
     a["wind_x"] = weather.wind_x(a["wind"])
+    pt = weather.played_temp(sch).to_numpy() if "temp" in sch else np.full(len(sch), np.nan)
+    ft = sch["fc_temp"].to_numpy(float) if "fc_temp" in sch else np.full(len(sch), np.nan)
+    a["temp"] = np.where(played, pt, ft)
+    a["cold_x"] = weather.cold_x(a["temp"])
     # rain: forecast chance for upcoming games; observed 1/0 for played games only when supplied (fitting)
     obs = sch["rain_obs"].to_numpy(float) if "rain_obs" in sch else np.zeros(len(sch))
     fr = sch["fc_rain"].to_numpy(float) if "fc_rain" in sch else np.full(len(sch), np.nan)
@@ -285,7 +291,7 @@ def _universe(raw: dict, include_upcoming: bool) -> tuple[pd.DataFrame, pd.DataF
         raw["excluded"] = pd.concat(excluded, ignore_index=True) if excluded else pd.DataFrame()
     G = G[G["played"] | G["game_id"].isin(u.loc[u["upcoming"], "game_id"])]
     u = u.merge(G[["game_id", "team", "opp", "home", "team_spread", "total_line", "team_targets", "team_carries",
-                   "wind", "wind_x", "rain_x", "rest", "opp_rest"] + personnel.FEATURES],
+                   "wind", "wind_x", "rain_x", "temp", "cold_x", "rest", "opp_rest"] + personnel.FEATURES],
                 on=["game_id", "team"], how="left")
     u["pos"] = u["position"].map(_pos)
     return u, G
@@ -608,7 +614,7 @@ def _qb_features(raw: dict, G: pd.DataFrame, T: pd.DataFrame) -> pd.DataFrame:
     qb_all = ps[ps["attempts"] > 0][["player_id", "player_display_name", "game_id", "season", "week", "team",
                                      "attempts", "passing_yards"]]
     Q = G[["game_id", "season", "week", "team", "opp", "qb_id", "played", "team_spread", "total_line", "team_att",
-           "wind", "wind_x", "rain_x", "rest", "opp_rest"] + personnel.FEATURES].copy()
+           "wind", "wind_x", "rain_x", "temp", "cold_x", "rest", "opp_rest"] + personnel.FEATURES].copy()
     nxt = next_games(raw["sch"][raw["sch"]["season"] == raw["sch"]["season"].max()])
     keep_next = set(zip(nxt["team"], nxt["game_id"]))
     Q = Q[Q["played"].to_numpy() | np.array([(t, g) in keep_next for t, g in zip(Q["team"], Q["game_id"])], dtype=bool)]
@@ -726,11 +732,12 @@ _WX_PATH = Path(__file__).parent / "model" / "weather.json"
 _wx = json.loads(_WX_PATH.read_text()) if _WX_PATH.exists() else {}
 WIND = _wx.get("wind", {}) if "wind" in _wx else _wx   # market -> b per mph over 10 (capped)
 RAIN = _wx.get("rain", {})                              # market -> b per unit chance of rain
-WX = {"wind_x": WIND, "rain_x": RAIN}
+COLD = _wx.get("cold", {})                              # market -> b per 10F below 50F (outdoor)
+WX = {"wind_x": WIND, "rain_x": RAIN, "cold_x": COLD}
 
 
 def wind_mult(df: pd.DataFrame, market: str) -> np.ndarray:
-    """Weather multiplier (wind and rain; both zero for non-outdoor games)."""
+    """Weather multiplier (wind, rain, cold; all zero for non-outdoor games)."""
     z = np.zeros(len(df))
     for col, tbl in WX.items():
         b = tbl.get(market, 0.0)

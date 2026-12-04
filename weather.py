@@ -1,11 +1,12 @@
-"""Game weather for the projection model: wind and rain, outdoor games only.
+"""Game weather for the projection model: wind, rain and cold, outdoor games only.
 
 Played games: nflverse schedule wind (mph at kickoff) when the roof was outdoors/open; rain from the
 play-by-play weather text (used for fitting only).
 Upcoming games: Open-Meteo hourly forecast (free, no key) at the stadium over the game window.
 Domes, closed roofs and retractable roofs (status unknown before the game) count as no wind and no rain.
 Model inputs: wind_x = clip(wind - 10 mph, 0, 8); rain_x = chance of rain during the game (0-1;
-1 = it rained, for played games). Unknown -> 0 (neutral).
+1 = it rained, for played games); cold_x = clip(50F - kickoff temp, 0, 30) / 10 (model/cold_backtest.py:
+fit 2023-24, better on 2025-26 in every market). Unknown -> 0 (neutral).
 """
 from __future__ import annotations
 
@@ -17,6 +18,8 @@ import requests
 
 CALM = 10.0  # mph; wind below this has no measurable effect
 CAP = 8.0    # effect stops growing past CALM + CAP mph (keeps a rare 25-mph game from dominating the fit)
+COLD_T0 = 50.0   # F; below this, passing falls and rushing rises
+COLD_CAP = 30.0  # effect stops growing below COLD_T0 - COLD_CAP (20F)
 
 # stadium_id -> (lat, lon, kind)   kind: outdoor | dome | retract
 STADIUMS = {
@@ -38,6 +41,18 @@ STADIUMS = {
 }
 
 
+def played_temp(sch: pd.DataFrame) -> pd.Series:
+    """Kickoff temperature (F) per game_id for played outdoor/open-roof games; NaN under a roof or unknown."""
+    roof = sch["roof"].fillna("")
+    t = np.where(roof.isin(["outdoors", "open"]), sch["temp"].astype(float), np.nan)
+    return pd.Series(t, index=sch["game_id"].to_numpy())
+
+
+def cold_x(temp) -> np.ndarray:
+    t = np.asarray(temp, float)
+    return np.where(np.isfinite(t), np.clip(COLD_T0 - t, 0.0, COLD_CAP) / 10.0, 0.0)
+
+
 def played_wind(sch: pd.DataFrame) -> pd.Series:
     """Wind (mph) per game_id for played games: 0 under a roof, NaN when unknown."""
     roof = sch["roof"].fillna("")
@@ -57,7 +72,7 @@ def played_rain(pbp_weather: pd.DataFrame) -> pd.Series:
 
 
 def forecast(sch: pd.DataFrame, timeout=10) -> dict:
-    """{game_id: {"wind": mph, "rain": chance 0-1}} for upcoming games within 15 days.
+    """{game_id: {"wind": mph, "rain": chance 0-1, "temp": F}} for upcoming games within 15 days.
     Non-outdoor stadiums get 0/0 without a call. One Open-Meteo call per outdoor stadium; failures are
     skipped (that game stays neutral)."""
     up = sch[sch["result"].isna()].copy()
@@ -70,24 +85,26 @@ def forecast(sch: pd.DataFrame, timeout=10) -> dict:
     for sid, g in up.groupby("stadium_id"):
         lat, lon, kind = STADIUMS.get(sid, (None, None, "retract"))
         if kind != "outdoor":
-            out.update({gid: {"wind": 0.0, "rain": 0.0} for gid in g["game_id"]})
+            out.update({gid: {"wind": 0.0, "rain": 0.0, "temp": np.nan} for gid in g["game_id"]})
             continue
         try:
             r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=timeout, params={
-                "latitude": lat, "longitude": lon, "hourly": "wind_speed_10m,precipitation_probability",
-                "wind_speed_unit": "mph", "timezone": "UTC", "forecast_days": 16})
+                "latitude": lat, "longitude": lon, "hourly": "wind_speed_10m,precipitation_probability,temperature_2m",
+                "wind_speed_unit": "mph", "temperature_unit": "fahrenheit", "timezone": "UTC", "forecast_days": 16})
             r.raise_for_status()
             h = r.json()["hourly"]
             idx = pd.to_datetime(h["time"]).tz_localize("UTC")
             ws = pd.Series(h["wind_speed_10m"], index=idx, dtype=float)
             pp = pd.Series(h.get("precipitation_probability") or [np.nan] * len(idx), index=idx, dtype=float)
+            tt = pd.Series(h.get("temperature_2m") or [np.nan] * len(idx), index=idx, dtype=float)
         except Exception:
             continue
         for gid, t in zip(g["game_id"], g["kick_utc"]):
             m = (idx >= t.floor("h")) & (idx <= t + pd.Timedelta(hours=3))  # game window
             if m.any():
                 rain = pp[m].max()
-                out[gid] = {"wind": float(ws[m].mean()), "rain": float(rain) / 100 if rain == rain else 0.0}
+                out[gid] = {"wind": float(ws[m].mean()), "rain": float(rain) / 100 if rain == rain else 0.0,
+                            "temp": float(tt[m].mean())}
     return out
 
 
