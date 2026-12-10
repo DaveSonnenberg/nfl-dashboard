@@ -159,8 +159,8 @@ def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="r
             st.info("No games yet.")
             return
         st.caption("Each entry reads receptions/targets, yards. Roles as in the Props table (by target share entering the game).")
-        st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}")
+        st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}", height=35 * (len(log) + 1) + 3)
         return
     fmt = {k: v for k, v in NUM_FMT.items() if k in log.columns}
     st.dataframe(log.style.format(fmt), hide_index=True, width="stretch", key=f"dl_{key}",
-                 height=min(35 * (len(log) + 1) + 3, 640))
+                 height=35 * (len(log) + 1) + 3)   # full height: no inner scroll bar

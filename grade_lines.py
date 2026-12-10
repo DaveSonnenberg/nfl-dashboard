@@ -27,6 +27,10 @@ def projections(cache="/tmp/grade_proj.pkl"):
     if p.exists():
         return pd.read_pickle(p)
     raw = pm.load_raw(SEASONS)
+    import nflreadpy as _nfl
+    import weather as _wx
+    wtxt = _nfl.load_pbp(SEASONS).select(["game_id", "weather"]).unique().to_pandas()
+    raw["sch"] = _wx.fill_from_text(raw["sch"], wtxt)   # 2026 schedules lack most temps/winds
     B = pm.build(SEASONS, include_upcoming=False, raw=raw)
     P, Q = B["players"], B["qbs"]
     P = P[~P["upcoming"]].copy()
@@ -92,7 +96,7 @@ def lines_table(L: pd.DataFrame, R: pd.DataFrame) -> pd.DataFrame:
 
 def grade(T: pd.DataFrame, dist: dict, edge_min=0.05) -> pd.DataFrame:
     T = T.copy()
-    T["model_p"] = [float(pm.p_over(dist[d], m, l)) if pd.notna(l) else np.nan
+    T["model_p"] = [float(pm.p_over(dist.get(d, dist["rush_yards"]), m, l)) if pd.notna(l) else np.nan
                     for d, m, l in zip(T["dist"], T["mu"], T["line"])]
     T["book_p"], _ = od.implied_no_vig(T["over"], T["under"])
     T["edge_over"] = T["model_p"] - T["book_p"]

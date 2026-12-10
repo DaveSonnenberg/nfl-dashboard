@@ -15,9 +15,7 @@ import streamlit as st
 import nfl_data as d
 import defense_log
 import game_ratings
-import cfb_ratings
 import props_tab
-import qb_tab
 
 st.set_page_config(page_title="NFL Props", page_icon="🏈", layout="wide",
                    initial_sidebar_state="collapsed")
@@ -153,51 +151,37 @@ def render_matchups():
             st.caption(f"{STAT_LABELS[stat]} per game allowed · {int(sub['games'].iloc[0])} games "
                        f"(stat and weeks follow the Defense grid filters). "
                        "Each line reads Rec/Targets, yards.")
-            st.dataframe(d.defense_game_log(pg, dteam, weeks), hide_index=True, width="stretch")
+            dl = d.defense_game_log(pg, dteam, weeks)
+            st.dataframe(dl, hide_index=True, width="stretch", height=35 * (len(dl) + 1) + 3)
 
     with tab_roles:
         oteam = st.selectbox("Offense", sorted(pg["team"].unique()), key="role_team")
-        st.dataframe(d.team_roles(pg, oteam), hide_index=True, width="stretch")
-        st.caption("% = target share entering that game (early weeks blended with last season). "
-                   "'prior' = based only on last season; 'snaps' = no target history; ✎ = set by your override file.")
-        with st.expander("How to fix a wrong role"):
+        if season == CS:
+            t = props_tab.team_roles_table(oteam)
+            st.dataframe(t, hide_index=True, width="stretch", height=35 * (len(t) + 1) + 3)
+            st.caption("Roles as the projection model assigns them before each game (the same roles the Props table uses). "
+                       "WRs/TEs ranked by expected target share, RBs by expected carry share; QB = starter. "
+                       "Each entry reads: name, expected share → actual targets (or carries). Upcoming game = projected.")
+        else:
+            st.dataframe(d.team_roles(pg, oteam), hide_index=True, width="stretch")
+            st.caption("Past season: WR roles by target share entering each game (Matchups grid roles).")
+        with st.expander("How to fix a wrong WR role in the Matchups grid"):
             st.markdown(
                 "Edit `role_overrides.csv` in your GitHub repo (pencil icon → commit). One row per fix:\n\n"
                 "```\nseason,week,team,player,role\n2026,,CIN,Tee Higgins,WR1\n2026,6,CIN,Andrei Iosivas,WR2\n```\n"
                 "- Leave **week** blank to apply all season; fill it for one game.\n"
                 "- **role** is WR1, WR2, WR3, or WR4 (to push someone out of the top 3).\n"
-                "- **player** is the full name as shown in this table.")
+                "- **player** is the full name as shown in this table.\n\n"
+                "Overrides change the Matchups grid roles only, not the projection model.")
         if len(season_ov):
             st.caption("Active overrides:")
             st.dataframe(season_ov, hide_index=True)
 
 
-# ==========================================================================
-# QB rushing
-# ==========================================================================
-def render_qb():
-    f1, f2, f3 = st.columns([1, 1, 4])
-    season = f1.selectbox("Season", SEASONS, key="qb_season")
-    include_post = f2.toggle("Playoffs", value=False, key="qb_post")
-    raw = get_raw(season, include_post)
-    sch = raw["schedules"].to_pandas() if hasattr(raw["schedules"], "to_pandas") else raw["schedules"]
-    played = sch[sch["result"].notna()]
-    if played.empty:
-        st.warning("No games yet for this season.")
-        return
-    max_week = int(played["week"].max())
-    weeks = f3.slider("Weeks", 1, max_week, (1, max_week), key="qb_weeks")
-    qb_tab.render(season, include_post, weeks, d.next_opponents(raw["schedules"]))
-
-
-tab_props, tab_match, tab_qb, tab_cfb = st.tabs(["Props", "Matchups", "QB rushing", "College"])
+tab_props, tab_match = st.tabs(["Props", "Matchups"])
 with tab_props:
     props_tab.render()
 with tab_match:
     render_matchups()
-with tab_qb:
-    render_qb()
-with tab_cfb:
-    cfb_ratings.render(SEASONS)
 
 st.caption("Data: nflverse (CC-BY 4.0) + FTN charting (CC-BY-SA 4.0) via nflreadpy.")

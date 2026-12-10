@@ -299,6 +299,42 @@ def _buildup(market: str, kind: str, d: dict, mu: float) -> str:
             f"YPA allowed ×{d['opp_ypa_ratio']:.2f}) → **{mu:.0f}**")
 
 
+ROLE_COLS = ["QB", "RB1", "RB2", "WR1", "WR2", "WR3", "TE1", "TE2"]
+
+
+def team_roles_table(team: str) -> pd.DataFrame:
+    """One row per game this season (plus the upcoming one): who the model had in each role."""
+    season = _season()
+    R = _projections(season)
+    h = R["history"]
+    h = h[(h["team"] == team) & (h["season"] == season)]
+    h = h[h["upcoming"] | (h["offense_pct"].fillna(0) > 0) | (h["targets"].fillna(0) + h["carries"].fillna(0) > 0)]
+    q = R["qb_history"]
+    q = q[(q["team"] == team) & (q["season"] == season)]
+    rows = []
+    for (wk, gid), g in h.groupby(["week", "game_id"]):
+        up = bool(g["upcoming"].any())
+        row = {"Wk": int(wk), "Opp": g["opp"].iloc[0] if "opp" in g else ""}
+        qq = q[q["game_id"] == gid]
+        if len(qq):
+            x = qq.iloc[0]
+            row["QB"] = x["name"] + ("" if up or pd.isna(x.get("attempts")) else f" · {x['attempts']:.0f} att")
+        for role in ROLE_COLS[1:]:
+            p = g[g["role"] == role]
+            if p.empty:
+                row[role] = "—"
+                continue
+            is_rb = role.startswith("RB")
+            share, act = ("cshare_adj", "carries") if is_rb else ("tshare_adj", "targets")
+            row[role] = "; ".join(
+                f"{r['name']} {r[share]:.0%}" + ("" if up or pd.isna(r[act]) else f" → {r[act]:.0f}{' car' if is_rb else ' tgt'}")
+                for _, r in p.sort_values(share, ascending=False).iterrows())
+        row["Wk"] = f"{int(wk)} (next)" if up else str(int(wk))
+        rows.append(row)
+    out = pd.DataFrame(rows)
+    return out.reindex(columns=["Wk", "Opp"] + ROLE_COLS) if len(out) else out
+
+
 def _game_log(R: dict, r: dict) -> None:
     season = R["players"]["season"].max()
     if r["kind"] == "qb":
@@ -319,7 +355,7 @@ def _game_log(R: dict, r: dict) -> None:
         fmt = {c: "{:.0f}" for c in num}
         fmt.update({"Snap %": "{:.0%}"})
         st.dataframe(out.style.format(fmt, na_rep="—").format({c: "{:.1f}" for c in num}, subset=pd.IndexSlice[out.index[-1:], num]),
-                     hide_index=True, width="stretch")
+                     hide_index=True, width="stretch", height=35 * (len(out) + 1) + 3)   # full height: no inner scroll bar
     else:
         st.caption("No games yet this season.")
 
@@ -334,7 +370,8 @@ def render():
     # ---------------- one compact control row
     c_mk, c_bk, c_tm, c_out, c_only, c_odds, c_ln = st.columns([2.2, 1.6, 1.8, 3.2, 1.3, 1.1, 0.9],
                                                                vertical_alignment="bottom")
-    market = c_mk.selectbox("Market", list(pm.MARKETS), format_func=pm.MARKETS.get, key="pm_market")
+    market = c_mk.selectbox("Market", list(pm.MARKETS), index=list(pm.MARKETS).index("pass_yards"),
+                            format_func=pm.MARKETS.get, key="pm_market")
     official = ", ".join(f"{n} ({t}{', IR' if s_ == 'IR/reserve' else ''})"
                          for n, t, s_ in zip(auto["name"], auto["team"], auto["inj_status"])) or "none posted yet"
     picked = c_out.multiselect(
@@ -446,13 +483,22 @@ def render():
     usage_help = {"receptions": "Target share · projected targets", "rec_yards": "Target share · projected targets",
                   "carries": "RBs: carry share · YPC. QBs: carries/g · YPC", "rush_yards": "RBs: carry share · YPC. QBs: carries/g · YPC",
                   "pass_yards": "Attempts/g · yards per attempt"}[market]
-    cc = {"Usage": st.column_config.TextColumn(help=usage_help),
-          "Opp allows": st.column_config.TextColumn(help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
+    cc = {"Player": st.column_config.TextColumn(width=160),
+          "Pos": st.column_config.TextColumn(width=42),
+          "Game": st.column_config.TextColumn(width=88),
+          "Season /g": st.column_config.NumberColumn("Season", width=58, help="Per game this season"),
+          "Proj": st.column_config.NumberColumn(width=52),
+          "Line": st.column_config.NumberColumn(width=50),
+          "Pick": st.column_config.TextColumn(width=50),
+          "Edge": st.column_config.NumberColumn(width=58),
+          "EV": st.column_config.NumberColumn(width=54),
+          "Usage": st.column_config.TextColumn(width=104, help=usage_help),
+          "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
-          "Last 4": st.column_config.NumberColumn(help="Per game, last 4 games played"),
-          "Book P(over)": st.column_config.NumberColumn("Book", help="Book's P(over), margin removed"),
-          "P(over)": st.column_config.NumberColumn("Model", help="Model P(over)"),
-          "Flags": st.column_config.TextColumn(width="small", help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
+          "Last 4": st.column_config.NumberColumn(width=52, help="Per game, last 4 games played"),
+          "Book P(over)": st.column_config.NumberColumn("Book", width=50, help="Book's P(over), margin removed"),
+          "P(over)": st.column_config.NumberColumn("Model", width=52, help="Model P(over)"),
+          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
     # table fills the rest of the window (CSS in app.py), so headers stay visible and the page doesn't scroll
     event = st.dataframe(sty, hide_index=True, width="stretch", height=600, key=f"pm_table_{market}",
                          column_config=cc, on_select="rerun", selection_mode=["single-row", "single-cell"])

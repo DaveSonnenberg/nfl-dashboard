@@ -41,6 +41,20 @@ STADIUMS = {
 }
 
 
+def fill_from_text(sch: pd.DataFrame, pbp_weather: pd.DataFrame) -> pd.DataFrame:
+    """Fill missing schedule temp/wind from the play-by-play weather text ("Temp: 33° F ... Wind: NE 19 mph").
+    nflverse's 2026 schedules leave most temps/winds blank; the play-by-play text has them.
+    pbp_weather columns: game_id, weather. Returns a copy of sch."""
+    w = pbp_weather.drop_duplicates("game_id").set_index("game_id")["weather"].fillna("")
+    txt = sch["game_id"].map(w).fillna("")
+    t = txt.str.extract(r"Temp:\s*(-?\d+)")[0].astype(float)
+    v = txt.str.extract(r"Wind:\s*[A-Za-z]*\s*(\d+)\s*mph")[0].astype(float)
+    out = sch.copy()
+    out["temp"] = out["temp"].astype(float).fillna(t) if "temp" in out else t
+    out["wind"] = out["wind"].astype(float).fillna(v) if "wind" in out else v
+    return out
+
+
 def played_temp(sch: pd.DataFrame) -> pd.Series:
     """Kickoff temperature (F) per game_id for played outdoor/open-roof games; NaN under a roof or unknown."""
     roof = sch["roof"].fillna("")
