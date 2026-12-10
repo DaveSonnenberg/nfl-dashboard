@@ -566,6 +566,13 @@ def _player_features(u: pd.DataFrame, T: pd.DataFrame) -> pd.DataFrame:
     act_t = u.groupby(["game_id", "team"])["est_tshare"].transform("sum")
     u["vacated_tgt"] = (1 - act_t).clip(lower=0)
 
+    # team totals can't exceed what the players we project actually get (the rest goes to a WR5/TE3/RB3 or
+    # a QB catch/carry): target shares capped at CAP_T, carry shares at CAP_C, scaling everyone down in
+    # proportion (model/team_consistency.py: fixed a ~5% over-projection of receptions and receiving yards).
+    for col, cap in [("tshare_adj", CAP_T), ("cshare_adj", CAP_C)]:
+        tot = u.groupby(["game_id", "team"])[col].transform("sum")
+        u[col] = u[col] * np.where(tot > cap, cap / tot.where(tot > 0, 1), 1.0)
+
     u = u.merge(T, on=["game_id", "team"], how="left")
     u["E_tgt"] = u["tshare_adj"] * u["est_team_tpg"]
     u["E_car0"] = u["cshare_adj"] * u["est_team_cpg"]
@@ -576,6 +583,8 @@ def _player_features(u: pd.DataFrame, T: pd.DataFrame) -> pd.DataFrame:
 
 
 ROLE_ORDER = ["WR1", "WR2", "WR3", "WR4", "TE1", "TE2", "RB"]
+CAP_T = 0.991   # share of team targets that go to players we project (2025 average)
+CAP_C = 0.963   # share of team carries (non-QB) that go to players we project
 
 
 def assign_roles(u: pd.DataFrame) -> pd.Series:
