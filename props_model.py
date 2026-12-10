@@ -45,8 +45,12 @@ TM = dict(rec_beta=0.0, rec_gamma=0.0, rush_beta=0.0, rush_gamma=0.0, same_pos=T
           # backtest picked: snap weight 0.4, split 82/15/3, NO snap floor and NO efficiency cut (both hurt)
           rec_v2=True, wr_split=(0.82, 0.15, 0.03), snap_beta=0.4, snap_floor=0.0, floor_min_snap=0.40,
           eff_cut=(0.0, 0.0), cr_cut=(0.0, 0.0), eff_thr=(0.12, 0.30))  # snap_*: exponent on (recent snap% / longer-run snap%)  # backtest (model/teammate_return.py): rush 0.75 helps both seasons; rec no gain  # *_over: how much of an over-allocated room is scaled back
-RUSH = dict(decay=0.7, k_share=10, k_ypc=40, w_prior=0.5, alpha=0.5)
-PASS = dict(decay_team=0.8, k_team=4, k_ypa=100, w_prior=0.5)
+RUSH = dict(decay=0.7, k_share=10, k_ypc=40, w_prior=0.5, alpha=0.5,
+            ypc_prior_games=4, ypc_half=5)   # YPC: last season worth 4 games, this season's games fade (half-life 5)
+PASS = dict(decay_team=0.8, k_team=4, k_ypa=100, w_prior=0.5,
+            ypa_prior_games=2, ypa_half=5)   # QB YPA: last season worth 2 games, half-life 5, two seasons ago dropped
+# (model/eff_weighting.py: fit 2025, test 2026 - QB passing yds deviance -1.0%, RB rushing -0.2%;
+#  receivers' catch rate / yds per target showed no gain, left as is)
 QBR = dict(k_games=1, k_ypc=20)
 # Players listed Questionable who play produce less than projected (2023-2026, receivers/RBs
 # with prop-level usage: receptions x0.90, rec yds x0.92, carries x0.90, rush yds x0.88;
@@ -559,8 +563,11 @@ def _player_features(u: pd.DataFrame, T: pd.DataFrame) -> pd.DataFrame:
     totr = u.groupby(["game_id", "team"])["est_cshare"].transform("sum")
     ar = np.where(totr > 1, TM["rush_over"], RUSH["alpha"])
     u["cshare_adj"] = u["est_cshare"] * (1 + ar * (1.0 / totr - 1))
-    nr = u["c_carries"] + RUSH["w_prior"] * u["p_car"]
-    u["est_ypc"] = (u["c_rushing_yards"] + RUSH["w_prior"] * u["p_ryds"] + RUSH["k_ypc"] * RB_YPC) / (nr + RUSH["k_ypc"])
+    lam = 0.5 ** (1 / RUSH["ypc_half"])
+    dcar = _decayed(u, "carries", lam, ["player_id", "season"])
+    dryd = _decayed(u, "rushing_yards", lam, ["player_id", "season"])
+    sc = np.clip(RUSH["ypc_prior_games"] / u["p_g"].replace(0, np.nan), 0, 1).fillna(0)
+    u["est_ypc"] = (dryd + sc * u["p_ryds"] + RUSH["k_ypc"] * RB_YPC) / (dcar + sc * u["p_car"] + RUSH["k_ypc"])
 
     # teammate-out signal (share of this team's season-to-date targets/carries not on the field)
     act_t = u.groupby(["game_id", "team"])["est_tshare"].transform("sum")
@@ -662,9 +669,14 @@ def _qb_features(raw: dict, G: pd.DataFrame, T: pd.DataFrame) -> pd.DataFrame:
                    "opp_pass_yds_pg", "opp_ypa"]], on=["game_id", "team"], how="left")
     hist_att = Q["c_att"] + Q["a1"] + Q["a2"]
     prior = Q["lg_ypa"] * np.where(hist_att >= 300, 1.0, 0.93)
-    w = PASS["w_prior"]
-    Q["est_ypa"] = ((Q["c_yds"] + w * Q["y1"] + w / 2 * Q["y2"] + PASS["k_ypa"] * prior)
-                    / (Q["c_att"] + w * Q["a1"] + w / 2 * Q["a2"] + PASS["k_ypa"]))
+    # this season's starts fade (half-life PASS["ypa_half"]); last season worth PASS["ypa_prior_games"] games
+    o = Q.sort_values(["qb_id", "season", "week"]).assign(_a=lambda d: d["attempts"].fillna(0).where(d["played"], 0),
+                                                         _y=lambda d: d["passing_yards"].fillna(0).where(d["played"], 0))
+    lam = 0.5 ** (1 / PASS["ypa_half"])
+    dA = pd.Series(_decayed(o, "_a", lam, ["qb_id", "season"]), index=o.index).reindex(Q.index)
+    dY = pd.Series(_decayed(o, "_y", lam, ["qb_id", "season"]), index=o.index).reindex(Q.index)
+    s1 = np.clip(PASS["ypa_prior_games"] / Q["g1"].replace(0, np.nan), 0, 1).fillna(0)
+    Q["est_ypa"] = (dY + s1 * Q["y1"] + PASS["k_ypa"] * prior) / (dA + s1 * Q["a1"] + PASS["k_ypa"])
     sh = (Q[Q["played"]]["attempts"] / Q[Q["played"]]["team_att"].replace(0, np.nan)).groupby(Q[Q["played"]]["season"]).mean()
     Q["est_share"] = Q["season"].map(sh.shift(1)).fillna(sh.mean() if len(sh) else 0.945)
     Q["E_pass0"] = Q["est_team_att"] * Q["est_share"] * Q["est_ypa"]
