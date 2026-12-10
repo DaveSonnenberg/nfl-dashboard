@@ -777,10 +777,23 @@ def personnel_mult(df: pd.DataFrame, market: str) -> np.ndarray:
     return np.exp(z)
 
 
+# Receiving yards vs opponent pass-defense efficiency: the same yards-per-attempt-allowed ratio the QB
+# projection uses (model/rec_def_eff2.py, fit 2024-25: elasticity 0.36, e.g. 0.87 ratio -> -4.9%).
+REC_DEF_B = 0.36
+
+
+def def_eff_mult(df: pd.DataFrame, market: str) -> np.ndarray:
+    if market != "rec_yards" or "opp_ypa_ratio" not in df:
+        return np.ones(len(df))
+    r = df["opp_ypa_ratio"].to_numpy(float)
+    return np.where(np.isfinite(r), np.clip(r, 0.6, 1.5) ** REC_DEF_B, 1.0)
+
+
 def apply(df: pd.DataFrame, market: str, coefs: list[float]) -> np.ndarray:
     base_cols, mcols = SPEC[market]
     base = np.prod([df[c].to_numpy(float) for c in base_cols], axis=0)
-    return base * _mult(df, coefs, mcols) * wind_mult(df, market) * personnel_mult(df, market)
+    return (base * _mult(df, coefs, mcols) * wind_mult(df, market) * personnel_mult(df, market)
+            * def_eff_mult(df, market))
 
 
 def fit_wind(df: pd.DataFrame, market: str, y: str, coefs: list[float], col: str = "wind_x") -> float:
