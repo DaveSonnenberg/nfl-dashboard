@@ -37,7 +37,11 @@ DIST = HERE / "model" / "dist_specs.json"
 REC = dict(decay=0.8, k_share=50, k_cr=80, k_ypt=120, w_prior=0.5, alpha=0.5)
 # Teammate-return adjustment: past games in which a teammate who is active NOW was absent get their
 # share deflated (beta) and down-weighted (gamma), by D = sum of the absent-now-active teammates' shares.
-TM = dict(rec_beta=0.0, rec_gamma=0.0, rush_beta=0.0, rush_gamma=0.0, same_pos=True,
+# rec_beta=1 (model/rec_return_and_carries.py, Dec 2026): when a same-position teammate who's active now
+# missed earlier games, a receiver's target share in those games is deflated by that teammate's share.
+# Out of sample 2025-26: rec yds miss 25.36 -> 25.17 for affected players; DK rec yds +$140 at 5%+ edge.
+# Rushing left off: fill-in RBs keep more work than their old role on average (adjustment over-corrects).
+TM = dict(rec_beta=1.0, rec_gamma=0.0, rush_beta=0.0, rush_gamma=0.0, same_pos=True,
           rec_over=0.5, rush_over=0.75,
           snap_rec=0.0, snap_rush=0.0, snap_win=2,
           # v2 receiver redistribution (model/wr_out_backtest.py): missing WR targets split by position
