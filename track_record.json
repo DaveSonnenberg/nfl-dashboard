@@ -1,0 +1,263 @@
+{
+ "meta": {
+  "source": "DraftKings lines, seasons [2025, 2026], through 2026_13_WAS_TEN",
+  "groups": 51
+ },
+ "groups": {
+  "pass_yards|QB|over|5-10": {
+   "n": 109,
+   "hit": 0.4679,
+   "roi": -0.1145
+  },
+  "pass_yards|QB|over|10-15": {
+   "n": 67,
+   "hit": 0.6269,
+   "roi": 0.1858
+  },
+  "pass_yards|QB|over|15-20": {
+   "n": 33,
+   "hit": 0.6061,
+   "roi": 0.1477
+  },
+  "pass_yards|QB|over|20+": {
+   "n": 15,
+   "hit": 0.4667,
+   "roi": -0.1172
+  },
+  "pass_yards|QB|under|5-10": {
+   "n": 159,
+   "hit": 0.4906,
+   "roi": -0.0715
+  },
+  "pass_yards|QB|under|10-15": {
+   "n": 65,
+   "hit": 0.4462,
+   "roi": -0.1555
+  },
+  "pass_yards|QB|under|15-20": {
+   "n": 15,
+   "hit": 0.6,
+   "roi": 0.1347
+  },
+  "pass_yards|QB|under|20+": {
+   "n": 5,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rec_yards|RB|over|5-10": {
+   "n": 35,
+   "hit": 0.5429,
+   "roi": 0.0301
+  },
+  "rec_yards|RB|over|10-15": {
+   "n": 6,
+   "hit": 0.3333,
+   "roi": -0.3563
+  },
+  "rec_yards|RB|over|15-20": {
+   "n": 2,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rec_yards|RB|under|5-10": {
+   "n": 313,
+   "hit": 0.5048,
+   "roi": -0.0464
+  },
+  "rec_yards|RB|under|10-15": {
+   "n": 245,
+   "hit": 0.5143,
+   "roi": -0.0252
+  },
+  "rec_yards|RB|under|15-20": {
+   "n": 162,
+   "hit": 0.5062,
+   "roi": -0.0452
+  },
+  "rec_yards|RB|under|20+": {
+   "n": 137,
+   "hit": 0.5766,
+   "roi": 0.0871
+  },
+  "rec_yards|TE|over|5-10": {
+   "n": 69,
+   "hit": 0.4493,
+   "roi": -0.1479
+  },
+  "rec_yards|TE|over|10-15": {
+   "n": 36,
+   "hit": 0.5833,
+   "roi": 0.1045
+  },
+  "rec_yards|TE|over|15-20": {
+   "n": 11,
+   "hit": 0.4545,
+   "roi": -0.1351
+  },
+  "rec_yards|TE|over|20+": {
+   "n": 3,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rec_yards|TE|under|5-10": {
+   "n": 307,
+   "hit": 0.5668,
+   "roi": 0.073
+  },
+  "rec_yards|TE|under|10-15": {
+   "n": 238,
+   "hit": 0.5252,
+   "roi": -0.0057
+  },
+  "rec_yards|TE|under|15-20": {
+   "n": 150,
+   "hit": 0.58,
+   "roi": 0.0994
+  },
+  "rec_yards|TE|under|20+": {
+   "n": 108,
+   "hit": 0.6574,
+   "roi": 0.2416
+  },
+  "rec_yards|WR|over|5-10": {
+   "n": 191,
+   "hit": 0.4764,
+   "roi": -0.0973
+  },
+  "rec_yards|WR|over|10-15": {
+   "n": 126,
+   "hit": 0.5556,
+   "roi": 0.0522
+  },
+  "rec_yards|WR|over|15-20": {
+   "n": 55,
+   "hit": 0.4,
+   "roi": -0.2435
+  },
+  "rec_yards|WR|over|20+": {
+   "n": 28,
+   "hit": 0.5,
+   "roi": -0.0599
+  },
+  "rec_yards|WR|under|5-10": {
+   "n": 563,
+   "hit": 0.5506,
+   "roi": 0.0412
+  },
+  "rec_yards|WR|under|10-15": {
+   "n": 455,
+   "hit": 0.5253,
+   "roi": -0.0063
+  },
+  "rec_yards|WR|under|15-20": {
+   "n": 264,
+   "hit": 0.5341,
+   "roi": 0.0104
+  },
+  "rec_yards|WR|under|20+": {
+   "n": 256,
+   "hit": 0.5078,
+   "roi": -0.0391
+  },
+  "rush_yards|QB|over|5-10": {
+   "n": 14,
+   "hit": 0.6429,
+   "roi": 0.215
+  },
+  "rush_yards|QB|over|10-15": {
+   "n": 7,
+   "hit": 0.7143,
+   "roi": 0.3491
+  },
+  "rush_yards|QB|over|15-20": {
+   "n": 1,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rush_yards|QB|over|20+": {
+   "n": 4,
+   "hit": 0.5,
+   "roi": -0.0475
+  },
+  "rush_yards|QB|under|5-10": {
+   "n": 158,
+   "hit": 0.5127,
+   "roi": -0.0288
+  },
+  "rush_yards|QB|under|10-15": {
+   "n": 167,
+   "hit": 0.5329,
+   "roi": 0.0064
+  },
+  "rush_yards|QB|under|15-20": {
+   "n": 103,
+   "hit": 0.534,
+   "roi": 0.0133
+  },
+  "rush_yards|QB|under|20+": {
+   "n": 234,
+   "hit": 0.5385,
+   "roi": -0.0108
+  },
+  "rush_yards|RB|over|5-10": {
+   "n": 87,
+   "hit": 0.5172,
+   "roi": -0.0208
+  },
+  "rush_yards|RB|over|10-15": {
+   "n": 41,
+   "hit": 0.4878,
+   "roi": -0.0733
+  },
+  "rush_yards|RB|over|15-20": {
+   "n": 20,
+   "hit": 0.35,
+   "roi": -0.3304
+  },
+  "rush_yards|RB|over|20+": {
+   "n": 20,
+   "hit": 0.45,
+   "roi": -0.146
+  },
+  "rush_yards|RB|under|5-10": {
+   "n": 264,
+   "hit": 0.4924,
+   "roi": -0.0681
+  },
+  "rush_yards|RB|under|10-15": {
+   "n": 246,
+   "hit": 0.5041,
+   "roi": -0.0467
+  },
+  "rush_yards|RB|under|15-20": {
+   "n": 217,
+   "hit": 0.5714,
+   "roi": 0.0819
+  },
+  "rush_yards|RB|under|20+": {
+   "n": 248,
+   "hit": 0.5565,
+   "roi": 0.0519
+  },
+  "rush_yards|TE|under|20+": {
+   "n": 1,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rush_yards|WR|under|5-10": {
+   "n": 1,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rush_yards|WR|under|10-15": {
+   "n": 4,
+   "hit": 0.0,
+   "roi": -1.0
+  },
+  "rush_yards|WR|under|20+": {
+   "n": 66,
+   "hit": 0.697,
+   "roi": 0.3019
+  }
+ }
+}

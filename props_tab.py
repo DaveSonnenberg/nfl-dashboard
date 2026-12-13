@@ -13,6 +13,27 @@ import streamlit as st
 import odds as od
 import props_model as pm
 
+TRACK_MIN_N = 30   # fewer graded bets than this: shown as "few bets", no color
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _track_record() -> dict:
+    """model/track_record.json: hit rate / ROI of past DraftKings picks by market x position x side x edge bucket."""
+    import json
+    from pathlib import Path
+    p = Path(pm.__file__).parent / "model" / "track_record.json"
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return {"meta": {}, "groups": {}}
+
+
+def _track(market: str, pos: str, side: str, edge: float) -> dict | None:
+    if not side or edge != edge or edge < 0.05:
+        return None
+    b = "5-10" if edge < 0.10 else "10-15" if edge < 0.15 else "15-20" if edge < 0.20 else "20+"
+    return _track_record()["groups"].get(f"{market}|{pos}|{side.lower()}|{b}")
+
 EDGE_MIN = 0.05  # below ~5 pts the model can't separate itself from season-to-season drift
 COUNT_KEYS = {"receptions", "carries", "qb_carries"}
 ROLES = pm.ROLE_ORDER  # WR1-WR4, TE1, TE2, RB
@@ -190,7 +211,7 @@ def _flags(r, out_by_team: dict) -> str:
     return " · ".join(f)
 
 
-def _probabilities(df: pd.DataFrame, dist: dict) -> pd.DataFrame:
+def _probabilities(df: pd.DataFrame, dist: dict, market: str) -> pd.DataFrame:
     df = df.copy()
     df["fair"] = np.nan
     df["p_over"] = np.nan
@@ -212,6 +233,10 @@ def _probabilities(df: pd.DataFrame, dist: dict) -> pd.DataFrame:
     dec_o = od.american_to_decimal(df["over"].fillna(-110))
     dec_u = od.american_to_decimal(df["under"].fillna(-110))
     df["ev"] = np.where(df["side"] == "Over", df["p_over"] * dec_o - 1, df["p_under"] * dec_u - 1)
+    tr = [_track(market, str(p_)[:2], s_, e_) for p_, s_, e_ in zip(df["Pos"], df["side"], df["edge"])]   # Pos is a role (WR1, TE2, RB1...)
+    df["track_roi"] = [t["roi"] if t and t["n"] >= TRACK_MIN_N else np.nan for t in tr]
+    df["track"] = ["—" if not t else (f"{t['roi']:+.0%} · {t['hit']:.0%} ({t['n']})" if t["n"] >= TRACK_MIN_N
+                                      else f"few bets ({t['n']})") for t in tr]
     df.loc[~has, ["edge", "ev"]] = np.nan
     df.loc[~has, "side"] = ""
     return df
@@ -243,7 +268,8 @@ def _player_window(R: dict, market: str, r: dict):
     st.markdown(_buildup(market, r["kind"], d, r["mu"]))
     if pd.notna(r["line"]):
         st.markdown(f"Line **{r['line']}** ({r['over']:+.0f}/{r['under']:+.0f}) · model P(over) **{r['p_over']:.0%}** "
-                    f"vs book {r['book_p_over']:.0%} → **{r['side']} {r['edge']:+.1%}**, EV {r['ev']:+.1%}")
+                    f"vs book {r['book_p_over']:.0%} → **{r['side']} {r['edge']:+.1%}**"
+                    + (f" · track record {r['track']}" if r.get('track', '—') != '—' else ""))
     st.caption(f"Projection {r['mu']:.1f} · fair line {r['fair']:.1f}" + (f" · {r['Flags']}" if r["Flags"] else ""))
 
 
@@ -435,7 +461,7 @@ def render():
         df = df[df["team"].isin(teams)]
     if only_lines:
         df = df[df["line"].notna()]
-    df = _probabilities(df, R["dist"])
+    df = _probabilities(df, R["dist"], market)
 
     # opponent text + rank for non-receiving markets (rank within this week's opponents)
     if "opp_text" not in df:
@@ -467,9 +493,9 @@ def render():
         "Player": df["Player"], "Pos": df["Pos"], "Game": df["Game"],
         "Season /g": df["season_pg"], "Last 4": df["l4_pg"], "Usage": df["Usage"], "Opp allows": df["opp_text"],
         "Proj": df["mu"], "Line": df["line"], "P(over)": df["p_over"], "Book P(over)": df["book_p_over"],
-        "Pick": df["side"], "Edge": df["edge"], "EV": df["ev"], "Flags": df["Flags"],
+        "Pick": df["side"], "Edge": df["edge"], "Track record": df["track"], "Flags": df["Flags"],
     })
-    for c in ["Line", "P(over)", "Book P(over)", "Edge", "EV"]:  # None -> NaN so blanks show as "—"
+    for c in ["Line", "P(over)", "Book P(over)", "Edge"]:  # None -> NaN so blanks show as "—"
         show[c] = pd.to_numeric(show[c], errors="coerce")
     show["Pick"] = show["Pick"].where(show["Pick"].notna(), "—")
     def hl(v):
@@ -478,8 +504,19 @@ def render():
         return "background-color: rgba(34,197,94,.35); font-weight:600" if v >= EDGE_MIN else ""
     fmt = {"Season /g": "{:.1f}", "Last 4": "{:.1f}", "Proj": "{:.1f}",
            "Line": "{:.1f}", "P(over)": "{:.0%}", "Book P(over)": "{:.0%}",
-           "Edge": "{:+.1%}", "EV": "{:+.1%}"}
-    sty = show.style.format(fmt, na_rep="—").map(hl, subset=["Edge"])
+           "Edge": "{:+.1%}"}
+    troi = df["track_roi"].to_numpy()
+
+    def tr_color(col):
+        out = []
+        for v in troi:
+            if v != v:
+                out.append("")
+            else:
+                a = min(abs(v) / 0.20, 1) * 0.45 + 0.08
+                out.append(f"background-color: rgba({'34,197,94' if v > 0 else '239,68,68'},{a:.2f})")
+        return out
+    sty = show.style.format(fmt, na_rep="—").map(hl, subset=["Edge"]).apply(tr_color, subset=["Track record"])
     usage_help = {"receptions": "Target share · projected targets", "rec_yards": "Target share · projected targets",
                   "carries": "RBs: carry share · YPC. QBs: carries/g · YPC", "rush_yards": "RBs: carry share · YPC. QBs: carries/g · YPC",
                   "pass_yards": "Attempts/g · yards per attempt"}[market]
@@ -491,7 +528,11 @@ def render():
           "Line": st.column_config.NumberColumn(width=50),
           "Pick": st.column_config.TextColumn(width=50),
           "Edge": st.column_config.NumberColumn(width=58),
-          "EV": st.column_config.NumberColumn(width=54),
+          "Track record": st.column_config.TextColumn(width=118, help=(
+              "How past picks like this one did at DraftKings: same market, position, side (over/under) and edge "
+              "bucket (5-10%, 10-15%, 15-20%, 20%+). Reads ROI · hit rate (bets). Green = profitable group, red = "
+              "losing group; uncolored = under 30 graded bets. Out-of-sample grading of the current model; "
+              "rebuild with model/track_record.py after grading new weeks.")),
           "Usage": st.column_config.TextColumn(width=104, help=usage_help),
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
