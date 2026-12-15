@@ -936,8 +936,13 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
     manual_out: player ids you've marked as ruled out (on top of the injury report)."""
     coefs = json.loads(COEFS.read_text())
     dist = json.loads(DIST.read_text())
+    raw = raw or load_raw(seasons, current=max(seasons))
     B = build(seasons, include_upcoming=True, manual_out=manual_out, raw=raw)
     P, Q = B["players"], B["qbs"]
+    try:  # starting QBs / OL who missed games this season (game logs only)
+        absences = personnel.absences(raw)
+    except Exception:
+        absences = pd.DataFrame(columns=["season", "week", "team", "group", "name", "pos"])
     up = P[P["upcoming"]].copy()
     q = up["inj_status"].eq("Questionable").to_numpy()
     for mk in ["receptions", "rec_yards", "carries", "rush_yards"]:
@@ -969,7 +974,7 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
     qh = Q[Q["played"] & (Q["season"] == cur)]
     qdef = qh.groupby("opp").agg(qb_car_pg=("carries", "mean"), qb_rush_pg=("rushing_yards", "mean"))
     return {"players": up, "qbs": uq, "dist": dist, "history": P, "qb_history": Q, "games": B["games"],
-            "T": B["T"], "out": ex, "def_role": defense_by_role(P, B["games"], cur), "qb_def": qdef}
+            "T": B["T"], "out": ex, "absences": absences, "roster": raw.get("rost"), "def_role": defense_by_role(P, B["games"], cur), "qb_def": qdef}
 
 
 # ==========================================================================
@@ -979,36 +984,52 @@ TM_OUT_TSHARE = 0.12   # WR/TE regular: 12%+ of team targets in his games for th
 TM_OUT_CSHARE = 0.25   # RB regular: 25%+ of team carries
 
 
-def teammates_out(H: pd.DataFrame, team: str, season: int, positions: list[str], skip_id: str) -> dict:
-    """week -> 'K. Walker (31%), ...': regulars at `positions` on `team` who did not play that week.
-    A regular counts as out from week 1 (or, if he joined from another team mid-season, after his first game here),
-    and not once he has played for another team.
-    Share in brackets = his share of team targets (WR/TE) or carries (RB) in the games he played for the team."""
+def teammates_out(H: pd.DataFrame, team: str, season: int, positions: list[str], skip_id: str | None,
+                  absences: pd.DataFrame | None = None, roster: pd.DataFrame | None = None) -> dict:
+    """week -> 'WR: G. Pickens (24%) · OL: T. Smith (T)': regulars at `positions` on `team` who missed that week.
+    WR/TE/RB: 12%+ of team targets (WR/TE) or 25%+ of carries (RB) in his games for the team; out from week 1
+    (or, if he joined from another team mid-season, after his first game here), and not once he has played for
+    another team. Share in brackets = that share. QB/OL: starters who missed with an injury-report or reserve
+    listing (personnel.absences)."""
     S = H[(H["season"] == season) & (~H["upcoming"])]
     T = S[S["team"] == team]
     weeks = sorted(T["week"].unique())
-    M = T[T["pos"].isin(positions) & (T["player_id"] != skip_id)]
-    if M.empty:
-        return {}
-    a = M.groupby(["player_id", "pos"]).agg(name=("name", "last"), first=("week", "min"), tg=("targets", "sum"),
-                                            ttg=("team_targets", "sum"), car=("carries", "sum"),
-                                            tcar=("team_carries", "sum")).reset_index()
-    a["share"] = np.where(a["pos"] == "RB", a["car"] / a["tcar"].clip(lower=1), a["tg"] / a["ttg"].clip(lower=1))
-    a = a[np.where(a["pos"] == "RB", a["share"] >= TM_OUT_CSHARE, a["share"] >= TM_OUT_TSHARE)]
+    skill = [p for p in ["WR", "TE", "RB"] if p in positions]
+    M = T[T["pos"].isin(skill) & (T["player_id"] != skip_id)]
+    a = pd.DataFrame()
+    if len(M):
+        a = M.groupby(["player_id", "pos"]).agg(name=("name", "last"), first=("week", "min"), tg=("targets", "sum"),
+                                                ttg=("team_targets", "sum"), car=("carries", "sum"),
+                                                tcar=("team_carries", "sum")).reset_index()
+        a["share"] = np.where(a["pos"] == "RB", a["car"] / a["tcar"].clip(lower=1), a["tg"] / a["ttg"].clip(lower=1))
+        a = a[np.where(a["pos"] == "RB", a["share"] >= TM_OUT_CSHARE, a["share"] >= TM_OUT_TSHARE)]
+        a = a.sort_values("share", ascending=False)
     played = set(zip(T["player_id"], T["week"]))
+    gone = set()   # weekly roster says cut / retired / on another team that week
+    if roster is not None and len(roster):
+        rr = roster[roster["season"] == season]
+        g = rr["status"].isin(["CUT", "RET", "EXE", "TRD", "TRT", "TRC"]) | (rr["team"] != team)
+        gone = set(zip(rr.loc[g, "gsis_id"], rr.loc[g, "week"]))
     O = S[S["team"] != team]                                    # his games for other teams this season
+    ab = pd.DataFrame()
+    if absences is not None and len(absences):
+        ab = absences[(absences["team"] == team) & (absences["season"] == season)
+                      & absences["group"].isin([g for g in ["QB", "OL"] if g in positions])]
     out = {}
     for w in weeks:
-        names = []
-        for p in a.sort_values("share", ascending=False).itertuples(index=False):
+        groups = {}
+        for p in a.itertuples(index=False):
             ow = O.loc[O["player_id"] == p.player_id, "week"]
             joined = ow.lt(p.first).any()                          # came from another team mid-season
             left = ow.gt(p.first).any() and ow[ow > p.first].min() <= w
             on_team = (w > p.first) if joined else True            # otherwise on the team from week 1
-            if on_team and (p.player_id, w) not in played and not left:
+            if on_team and (p.player_id, w) not in played and not left and (p.player_id, w) not in gone:
                 first, *rest = str(p.name).split(" ", 1)
-                names.append(f"{first[:1]}. {rest[0] if rest else first} ({p.share:.0%})")
-        out[w] = ", ".join(names)
+                groups.setdefault(p.pos, []).append(f"{first[:1]}. {rest[0] if rest else first} ({p.share:.0%})")
+        if len(ab):
+            for r in ab[ab["week"] == w].itertuples(index=False):
+                groups.setdefault(r.group, []).append(r.name if r.group == "QB" else f"{r.name} ({r.pos})")
+        out[w] = " · ".join(f"{g}: {', '.join(groups[g])}" for g in ["QB", "WR", "TE", "RB", "OL"] if g in groups)
     return out
 
 

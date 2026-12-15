@@ -254,7 +254,8 @@ def _defense_window(R: dict, market: str, opp: str, qb: bool = False):
     if qb and kind == "rushing":
         kind = "qb_rushing"
     st.markdown(f"### {opp} defense · {kind.replace('qb_', 'QB ')} allowed · {season}")
-    defense_log.show(kind, season, opp, history=R["history"], key="pm", games=R["games"])
+    defense_log.show(kind, season, opp, history=R["history"], key="pm", games=R["games"],
+                     absences=R.get("absences"), roster=R.get("roster"))
 
 
 @st.dialog("Player", width="large")
@@ -283,7 +284,7 @@ def _player_window(R: dict, market: str, r: dict):
         st.dataframe(row, width="stretch")
 
     st.markdown("**This season**")
-    _game_log(R, r)
+    _game_log(R, r, market)
 
     st.markdown("**Probability**")
     x, p = pm.distribution(spec, float(r["mu"]), isc)
@@ -361,7 +362,22 @@ def team_roles_table(team: str) -> pd.DataFrame:
     return out.reindex(columns=["Wk", "Opp"] + ROLE_COLS) if len(out) else out
 
 
-def _game_log(R: dict, r: dict) -> None:
+OUT_COL = "Teammates out"
+REC_MARKETS = ("receptions", "rec_yards")
+
+
+def log_widths(columns, out_col: str | None = None, wide: int = 560) -> dict:
+    """Narrow fixed widths for every column so the out column gets the room (px)."""
+    w = {"Wk": 40, "Opp": 48, "Result": 76, "Weather": 132, "Role": 48, "Snap %": 56}
+    cfg = {c: st.column_config.Column(width=w.get(c, 58)) for c in columns if c != out_col}
+    if out_col in columns:
+        cfg[out_col] = st.column_config.TextColumn(width=wide, help="Regulars who missed the game. WR/TE/RB: share of "
+                                                   "team targets (WR/TE) or carries (RB) in their games. QB/OL: "
+                                                   "starters who missed while on the injury report or a reserve list.")
+    return cfg
+
+
+def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
     season = R["players"]["season"].max()
     H = R["history"]
     if r["kind"] == "qb":
@@ -369,21 +385,22 @@ def _game_log(R: dict, r: dict) -> None:
         h = h[(h["qb_id"] == r["player_id"]) & h["played"] & (h["season"] == season)]
         log = pd.DataFrame({"Wk": h["week"], "Opp": h["opp"], "Att": h["attempts"], "Pass yds": h["passing_yards"],
                             "Car": h["carries"], "Rush yds": h["rushing_yards"]})
-        out_pos, out_label = ["WR", "TE"], "WR/TE out"
+        out_pos = ["WR", "TE", "RB", "OL"]
     else:
         h = H[(H["player_id"] == r["player_id"]) & (~H["upcoming"]) & (H["season"] == season)]
         log = pd.DataFrame({"Wk": h["week"], "Opp": h["opp"], "Role": h["role"], "Snap %": h["offense_pct"],
                             "Tgt": h["targets"], "Rec": h["receptions"], "Rec yds": h["receiving_yards"],
                             "Car": h["carries"], "Rush yds": h["rushing_yards"]})
-        pos = h["pos"].iloc[-1] if len(h) else None
-        out_pos, out_label = [pos], f"{pos}s out" if pos else "Teammates out"
+        out_pos = ["WR", "TE", "RB"] if market in REC_MARKETS else ["QB", "WR", "TE", "RB", "OL"]
+    out_label = OUT_COL
     if len(log):
         rw = pd.concat([pm.result_weather(R["games"], t, g) for t, g in h.groupby("team")["game_id"]]) if len(h) else None
         log.insert(2, "Result", h["game_id"].map(rw["Result"]).fillna("—").to_numpy() if rw is not None else "—")
         log.insert(3, "Weather", h["game_id"].map(rw["Weather"]).fillna("—").to_numpy() if rw is not None else "—")
         tm = {}
         for t in h["team"].unique():
-            tm.update({(t, w): s for w, s in pm.teammates_out(H, t, season, out_pos, r["player_id"]).items()})
+            tm.update({(t, w): s for w, s in pm.teammates_out(H, t, season, out_pos, r["player_id"],
+                                                                   R.get("absences"), R.get("roster")).items()})
         log[out_label] = [tm.get((t, w), "") or "—" for t, w in zip(h["team"], h["week"])]
     if len(log):
         num = [c for c in log.columns if c not in ("Wk", "Opp", "Role", "Snap %", "Result", "Weather", out_label)]
@@ -392,7 +409,8 @@ def _game_log(R: dict, r: dict) -> None:
         fmt = {c: "{:.0f}" for c in num}
         fmt.update({"Snap %": "{:.0%}"})
         st.dataframe(out.style.format(fmt, na_rep="—").format({c: "{:.1f}" for c in num}, subset=pd.IndexSlice[out.index[-1:], num]),
-                     hide_index=True, width="stretch", height=35 * (len(out) + 1) + 3)   # full height: no inner scroll bar
+                     hide_index=True, width="stretch", column_config=log_widths(out.columns, out_label),
+                     height=35 * (len(out) + 1) + 3)   # full height: no inner scroll bar
     else:
         st.caption("No games yet this season.")
 

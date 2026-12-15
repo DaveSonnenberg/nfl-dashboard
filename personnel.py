@@ -114,3 +114,59 @@ def missing(raw: dict, games: pd.DataFrame) -> pd.DataFrame:
         miss.append(mu[["game_id", "team", "unit"]])
     return _counts(pd.concat(miss, ignore_index=True), games)
 
+
+
+ABS_HEAVY = {"QB": 0.60, "T": 0.85, "IOL": 0.85}
+OL_LABEL = {"T": "T", "G": "G", "C": "C"}
+
+
+def absences(raw: dict) -> pd.DataFrame:
+    """Starting QBs and OL who missed a played game this season, for game logs (display only).
+    Starter: heavy snaps (QB 60%+, OL 85%+) in at least half of his games for the team, 2+ such games.
+    Missed: under 20% of snaps (or absent) in a team game while on the team, AND the injury report listed him
+    (Out / Doubtful / Questionable) that week or the weekly roster had him on a reserve list. The injury
+    evidence keeps benched starters and backups out of the list. Columns: season, week, team, group, name, pos."""
+    cols = ["season", "week", "team", "group", "name", "pos"]
+    inj, rost = raw.get("inj"), raw.get("rost")
+    if inj is None or not len(inj):
+        return pd.DataFrame(columns=cols)
+    cur = int(inj["season"].max())
+    s = raw["sn"][raw["sn"]["season"] == cur].copy()
+    gs = raw["players"].dropna(subset=["pfr_id", "gsis_id"]).drop_duplicates("pfr_id").set_index("pfr_id")["gsis_id"]
+    s["gsis_id"] = s["pfr_player_id"].map(gs)
+    ol_mode = (s[s["position"].isin(["T", "G", "C"])].groupby("pfr_player_id")["position"]
+               .agg(lambda x: x.mode().iloc[0]))
+    s["pos"] = np.where(s["position"].eq("OL"), s["pfr_player_id"].map(ol_mode), s["position"])
+    s = s[s["pos"].isin(["QB", "T", "G", "C"])].copy()
+    s["unit"] = s["pos"].map({"QB": "QB", "T": "T", "G": "IOL", "C": "IOL"})
+    s["heavy"] = s["offense_pct"].astype(float) >= s["unit"].map(ABS_HEAVY)
+    a = s.groupby(["pfr_player_id", "team"]).agg(gsis_id=("gsis_id", "first"), name=("player", "last"),
+                                                 pos=("pos", "last"), unit=("unit", "last"), apps=("week", "nunique"),
+                                                 heavy=("heavy", "sum"), first=("week", "min")).reset_index()
+    a = a[(a["heavy"] >= 2) & (a["heavy"] >= 0.5 * a["apps"])]
+    team_weeks = s.groupby("team")["week"].apply(lambda x: sorted(x.unique())).to_dict()
+    pct = s.set_index(["pfr_player_id", "team", "week"])["offense_pct"].astype(float)
+    hurt = set(zip(inj.loc[inj["report_status"].isin(["Out", "Doubtful", "Questionable"]), "week"],
+                   inj.loc[inj["report_status"].isin(["Out", "Doubtful", "Questionable"]), "gsis_id"]))
+    res, rteam = set(), {}
+    if rost is not None and len(rost):
+        r = rost[rost["season"] == cur]
+        res = set(zip(r.loc[r["status"] == "RES", "week"], r.loc[r["status"] == "RES", "gsis_id"]))
+        rteam = dict(zip(zip(r["week"], r["gsis_id"]), r["team"]))
+    other = s.groupby("pfr_player_id")["team"].apply(set).to_dict()
+    out = []
+    for p in a.itertuples(index=False):
+        joined = len(other.get(p.pfr_player_id, set())) > 1 and \
+            s[(s["pfr_player_id"] == p.pfr_player_id) & (s["team"] != p.team)]["week"].min() < p.first
+        for w in team_weeks.get(p.team, []):
+            if joined and w < p.first:
+                continue
+            if pct.get((p.pfr_player_id, p.team, w), 0.0) >= 0.2:
+                continue
+            if rteam.get((w, p.gsis_id), p.team) != p.team:
+                continue
+            if (w, p.gsis_id) in hurt or (w, p.gsis_id) in res:
+                first, *rest = str(p.name).split(" ", 1)
+                out.append((cur, w, p.team, "QB" if p.unit == "QB" else "OL",
+                            f"{first[:1]}. {rest[0] if rest else first}", p.pos))
+    return pd.DataFrame(out, columns=cols)

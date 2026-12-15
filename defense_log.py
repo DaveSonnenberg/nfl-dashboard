@@ -113,10 +113,13 @@ def receiving(history: pd.DataFrame, season: int, defteam: str, stat: str) -> pd
     return pd.DataFrame(out).sort_values("Wk") if out else pd.DataFrame()
 
 
-OUT_POS = {"rushing": ["RB"], "passing": ["WR", "TE"], "receiving": ["WR", "TE", "RB"]}
+OUT_POS = {"rushing": ["QB", "WR", "TE", "RB", "OL"], "passing": ["QB", "WR", "TE", "RB", "OL"],
+           "qb_rushing": ["WR", "TE", "RB", "OL"], "receiving": ["WR", "TE", "RB"]}
+OUT_COL = "Offense out"
 
 
-def add_context(log: pd.DataFrame, kind: str, season: int, defteam: str, games=None, history=None) -> pd.DataFrame:
+def add_context(log: pd.DataFrame, kind: str, season: int, defteam: str, games=None, history=None,
+                absences=None, roster=None) -> pd.DataFrame:
     """Result (defense's side), Weather and the opposing offense's regulars out, per row (Wk, Opp)."""
     if games is None or log.empty:
         return log
@@ -129,14 +132,26 @@ def add_context(log: pd.DataFrame, kind: str, season: int, defteam: str, games=N
     log.insert(2, "Result", [rw["Result"].get(i, "—") if i else "—" for i in ids])
     log.insert(3, "Weather", [rw["Weather"].get(i, "—") if i else "—" for i in ids])
     if history is not None and kind in OUT_POS:
-        outs = {o: pm.teammates_out(history, o, season, OUT_POS[kind], None) for o in log["Opp"].unique()}
-        log["Offense out"] = [outs[o].get(w, "") or "—" for w, o in zip(log["Wk"], log["Opp"])]
+        outs = {o: pm.teammates_out(history, o, season, OUT_POS[kind], None, absences, roster) for o in log["Opp"].unique()}
+        log[OUT_COL] = [outs[o].get(w, "") or "—" for w, o in zip(log["Wk"], log["Opp"])]
     return log
 
 
 CONTEXT_NOTE = (" Result is from this defense's side. Weather: kickoff temp, wind and precipitation (outdoor games). "
-                "Offense out: the opponent's regulars at the relevant positions who missed the game (share of team "
-                "targets for WR/TE, carries for RB).")
+                "Offense out: the opponent's regulars who missed the game (share of team targets for WR/TE, carries for "
+                "RB; QB/OL starters who missed while on the injury report or a reserve list).")
+
+
+def _widths(log: pd.DataFrame) -> dict | None:
+    if OUT_COL not in log.columns:
+        return None
+    w = {"Wk": 40, "Opp": 48, "Result": 76, "Weather": 132}
+    cfg = {c: st.column_config.Column(width=w.get(c, 58)) for c in log.columns if c != OUT_COL}
+    for c in ("Ball carriers", "Passers", "QBs") + tuple(ROLES):   # name lists keep some room
+        if c in cfg:
+            cfg[c] = st.column_config.TextColumn(width=200)
+    cfg[OUT_COL] = st.column_config.TextColumn(width=480)
+    return cfg
 
 
 NUM_FMT = {"Car": "{:.0f}", "Yds": "{:.0f}", "YPC": "{:.2f}", "QB car": "{:.0f}", "QB yds": "{:.0f}",
@@ -144,7 +159,8 @@ NUM_FMT = {"Car": "{:.0f}", "Yds": "{:.0f}", "YPC": "{:.2f}", "QB car": "{:.0f}"
            "INT": "{:.0f}", "Sacks": "{:.0f}"}
 
 
-def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="receptions", key="", games=None):
+def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="receptions", key="", games=None,
+         absences=None, roster=None):
     """Render one defense log (kind = rushing | passing | receiving). With `games` (the props model's games
     table) adds Result, Weather and, with `history`, the opposing offense's regulars who were out."""
     if kind == "rushing":
@@ -185,14 +201,15 @@ def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="r
         if log.empty:
             st.info("No games yet.")
             return
-        log = add_context(log, kind, season, defteam, games, history)
+        log = add_context(log, kind, season, defteam, games, history, absences, roster)
         st.caption("Each entry reads receptions/targets, yards. Roles as in the Props table (by target share entering the game)."
                    + CONTEXT_NOTE * (games is not None))
-        st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}", height=35 * (len(log) + 1) + 3)
+        st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}", column_config=_widths(log),
+                     height=35 * (len(log) + 1) + 3)
         return
-    log = add_context(log, kind, season, defteam, games, history)
+    log = add_context(log, kind, season, defteam, games, history, absences, roster)
     if games is not None:
         st.caption(CONTEXT_NOTE.strip())
     fmt = {k: v for k, v in NUM_FMT.items() if k in log.columns}
     st.dataframe(log.style.format(fmt), hide_index=True, width="stretch", key=f"dl_{key}",
-                 height=35 * (len(log) + 1) + 3)   # full height: no inner scroll bar
+                 column_config=_widths(log), height=35 * (len(log) + 1) + 3)   # full height: no inner scroll bar
