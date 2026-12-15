@@ -275,6 +275,17 @@ def _universe(raw: dict, include_upcoming: bool) -> tuple[pd.DataFrame, pd.DataF
                     cand |= back
                     returning |= back
             b = base[base["player_id"].isin(cand)][["player_id", "name", "position"]].copy()
+            # drop players who have since moved to another team (traded, or cut and signed elsewhere):
+            # latest weekly-roster team this season, else the team of their latest game this season
+            moved_to = {}
+            rst = raw.get("rost")
+            if rst is not None and len(rst):
+                rt = rst[(rst["season"] == cur) & (rst["week"] <= r.week)].sort_values("week")
+                moved_to = rt.drop_duplicates("gsis_id", keep="last").set_index("gsis_id")["team"].to_dict()
+            lg = u[(u["season"] == cur) & (u["week"] < r.week)].sort_values("week")
+            last_game_team = lg.drop_duplicates("player_id", keep="last").set_index("player_id")["team"].to_dict()
+            team_now = b["player_id"].map(lambda p: moved_to.get(p, last_game_team.get(p, r.team)))
+            b = b[team_now.eq(r.team).to_numpy()]
             status = {}
             if inj is not None and len(inj):
                 ii = inj[(inj["season"] == cur) & (inj["week"] == r.week) & (inj["team"] == r.team)]
