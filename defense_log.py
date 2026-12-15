@@ -113,13 +113,40 @@ def receiving(history: pd.DataFrame, season: int, defteam: str, stat: str) -> pd
     return pd.DataFrame(out).sort_values("Wk") if out else pd.DataFrame()
 
 
+OUT_POS = {"rushing": ["RB"], "passing": ["WR", "TE"], "receiving": ["WR", "TE", "RB"]}
+
+
+def add_context(log: pd.DataFrame, kind: str, season: int, defteam: str, games=None, history=None) -> pd.DataFrame:
+    """Result (defense's side), Weather and the opposing offense's regulars out, per row (Wk, Opp)."""
+    if games is None or log.empty:
+        return log
+    import props_model as pm
+    g = games[(games["team"] == defteam) & (games["season"] == season)]
+    gid = dict(zip(zip(g["week"], g["opp"]), g["game_id"]))
+    ids = [gid.get((w, o)) for w, o in zip(log["Wk"], log["Opp"])]
+    rw = pm.result_weather(games, defteam, [i for i in ids if i])
+    log = log.copy()
+    log.insert(2, "Result", [rw["Result"].get(i, "—") if i else "—" for i in ids])
+    log.insert(3, "Weather", [rw["Weather"].get(i, "—") if i else "—" for i in ids])
+    if history is not None and kind in OUT_POS:
+        outs = {o: pm.teammates_out(history, o, season, OUT_POS[kind], None) for o in log["Opp"].unique()}
+        log["Offense out"] = [outs[o].get(w, "") or "—" for w, o in zip(log["Wk"], log["Opp"])]
+    return log
+
+
+CONTEXT_NOTE = (" Result is from this defense's side. Weather: kickoff temp, wind and precipitation (outdoor games). "
+                "Offense out: the opponent's regulars at the relevant positions who missed the game (share of team "
+                "targets for WR/TE, carries for RB).")
+
+
 NUM_FMT = {"Car": "{:.0f}", "Yds": "{:.0f}", "YPC": "{:.2f}", "QB car": "{:.0f}", "QB yds": "{:.0f}",
            "Rush TD": "{:.0f}", "Att": "{:.0f}", "Cmp%": "{:.0%}", "YPA": "{:.2f}", "TD": "{:.0f}",
            "INT": "{:.0f}", "Sacks": "{:.0f}"}
 
 
-def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="receptions", key=""):
-    """Render one defense log (kind = rushing | passing | receiving)."""
+def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="receptions", key="", games=None):
+    """Render one defense log (kind = rushing | passing | receiving). With `games` (the props model's games
+    table) adds Result, Weather and, with `history`, the opposing offense's regulars who were out."""
     if kind == "rushing":
         log, s = rushing(season, defteam, weeks)
         if log.empty:
@@ -158,9 +185,14 @@ def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="r
         if log.empty:
             st.info("No games yet.")
             return
-        st.caption("Each entry reads receptions/targets, yards. Roles as in the Props table (by target share entering the game).")
+        log = add_context(log, kind, season, defteam, games, history)
+        st.caption("Each entry reads receptions/targets, yards. Roles as in the Props table (by target share entering the game)."
+                   + CONTEXT_NOTE * (games is not None))
         st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}", height=35 * (len(log) + 1) + 3)
         return
+    log = add_context(log, kind, season, defteam, games, history)
+    if games is not None:
+        st.caption(CONTEXT_NOTE.strip())
     fmt = {k: v for k, v in NUM_FMT.items() if k in log.columns}
     st.dataframe(log.style.format(fmt), hide_index=True, width="stretch", key=f"dl_{key}",
                  height=35 * (len(log) + 1) + 3)   # full height: no inner scroll bar

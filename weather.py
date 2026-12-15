@@ -78,6 +78,18 @@ def played_wind(sch: pd.DataFrame) -> pd.Series:
 PRECIP = re.compile(r"rain|shower|drizzle|snow|sleet|flurr|storm", re.I)
 
 
+PRECIP_PHRASE = re.compile(r"(?:(light|heavy|steady|scattered)\s+)?(rain|showers?|drizzle|snow|sleet|flurries|"
+                           r"thunderstorms?|storms?)", re.I)
+
+
+def precip_from_text(txt: pd.Series) -> pd.Series:
+    """'Light Rain', 'Snow', 'Drizzle'... from the play-by-play weather text (kickoff conditions); '' if none."""
+    def one(t):
+        m = PRECIP_PHRASE.search(str(t).split("Temp:")[0])
+        return " ".join(x for x in m.groups() if x).title() if m else ""
+    return txt.fillna("").map(one)
+
+
 def played_rain(pbp_weather: pd.DataFrame) -> pd.Series:
     """1/0 per game_id from the play-by-play weather text; 0 under a roof. Columns: game_id, weather, roof."""
     w = pbp_weather.drop_duplicates("game_id")

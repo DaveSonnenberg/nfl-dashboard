@@ -148,6 +148,9 @@ def load_raw(seasons: list[int], current: int | None = None) -> dict:
         try:
             wtxt = nfl.load_pbp([current]).select(["game_id", "weather"]).unique().to_pandas()
             sch = weather.fill_from_text(sch, wtxt)
+            w = wtxt.drop_duplicates("game_id").set_index("game_id")["weather"]
+            outdoor = sch["roof"].fillna("").isin(["outdoors", "open"])
+            sch["precip"] = np.where(outdoor, weather.precip_from_text(sch["game_id"].map(w)), "")
         except Exception:
             pass
     if current is not None:  # forecast wind/rain for upcoming games (Open-Meteo; neutral if unreachable)
@@ -182,6 +185,7 @@ def _games(sch: pd.DataFrame) -> pd.DataFrame:
     a = sch[["game_id", "season", "week", "gameday", "home_team", "away_team", "spread_line", "total_line",
              "result", "home_qb_id", "away_qb_id"]].copy()
     a["roof"] = sch["roof"].to_numpy() if "roof" in sch else None
+    a["precip"] = sch["precip"].to_numpy() if "precip" in sch else ""
     hs = sch["home_score"].to_numpy(float) if "home_score" in sch else np.full(len(sch), np.nan)
     as_ = sch["away_score"].to_numpy(float) if "away_score" in sch else np.full(len(sch), np.nan)
     pw = weather.played_wind(sch).to_numpy()
@@ -966,3 +970,64 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
     qdef = qh.groupby("opp").agg(qb_car_pg=("carries", "mean"), qb_rush_pg=("rushing_yards", "mean"))
     return {"players": up, "qbs": uq, "dist": dist, "history": P, "qb_history": Q, "games": B["games"],
             "T": B["T"], "out": ex, "def_role": defense_by_role(P, B["games"], cur), "qb_def": qdef}
+
+
+# ==========================================================================
+# game-log context (Props player window and defense logs)
+# ==========================================================================
+TM_OUT_TSHARE = 0.12   # WR/TE regular: 12%+ of team targets in his games for the team this season
+TM_OUT_CSHARE = 0.25   # RB regular: 25%+ of team carries
+
+
+def teammates_out(H: pd.DataFrame, team: str, season: int, positions: list[str], skip_id: str) -> dict:
+    """week -> 'K. Walker (31%), ...': regulars at `positions` on `team` who did not play that week.
+    A regular counts as out from week 1 (or, if he joined from another team mid-season, after his first game here),
+    and not once he has played for another team.
+    Share in brackets = his share of team targets (WR/TE) or carries (RB) in the games he played for the team."""
+    S = H[(H["season"] == season) & (~H["upcoming"])]
+    T = S[S["team"] == team]
+    weeks = sorted(T["week"].unique())
+    M = T[T["pos"].isin(positions) & (T["player_id"] != skip_id)]
+    if M.empty:
+        return {}
+    a = M.groupby(["player_id", "pos"]).agg(name=("name", "last"), first=("week", "min"), tg=("targets", "sum"),
+                                            ttg=("team_targets", "sum"), car=("carries", "sum"),
+                                            tcar=("team_carries", "sum")).reset_index()
+    a["share"] = np.where(a["pos"] == "RB", a["car"] / a["tcar"].clip(lower=1), a["tg"] / a["ttg"].clip(lower=1))
+    a = a[np.where(a["pos"] == "RB", a["share"] >= TM_OUT_CSHARE, a["share"] >= TM_OUT_TSHARE)]
+    played = set(zip(T["player_id"], T["week"]))
+    O = S[S["team"] != team]                                    # his games for other teams this season
+    out = {}
+    for w in weeks:
+        names = []
+        for p in a.sort_values("share", ascending=False).itertuples(index=False):
+            ow = O.loc[O["player_id"] == p.player_id, "week"]
+            joined = ow.lt(p.first).any()                          # came from another team mid-season
+            left = ow.gt(p.first).any() and ow[ow > p.first].min() <= w
+            on_team = (w > p.first) if joined else True            # otherwise on the team from week 1
+            if on_team and (p.player_id, w) not in played and not left:
+                first, *rest = str(p.name).split(" ", 1)
+                names.append(f"{first[:1]}. {rest[0] if rest else first} ({p.share:.0%})")
+        out[w] = ", ".join(names)
+    return out
+
+
+def result_weather(G: pd.DataFrame, team: str, game_ids) -> pd.DataFrame:
+    g = G[(G["team"] == team) & G["game_id"].isin(set(game_ids))].set_index("game_id")
+    ts = g["team_score"] if "team_score" in g else pd.Series(np.nan, index=g.index)
+    os_ = g["opp_score"] if "opp_score" in g else pd.Series(np.nan, index=g.index)
+    res = ["—" if pd.isna(a) or pd.isna(b) else f"{'W' if a > b else 'L' if a < b else 'T'} {a:.0f}–{b:.0f}"
+           for a, b in zip(ts, os_)]
+    roof = g["roof"].fillna("") if "roof" in g else pd.Series("", index=g.index)
+    wx = []
+    for gid in g.index:
+        if roof[gid] in ("dome", "closed"):
+            wx.append("Dome" if roof[gid] == "dome" else "Roof closed")
+        elif pd.notna(g.at[gid, "temp"]) or pd.notna(g.at[gid, "wind"]):
+            t = f"{g.at[gid, 'temp']:.0f}°F" if pd.notna(g.at[gid, "temp"]) else "?°F"
+            v = f"{g.at[gid, 'wind']:.0f} mph" if pd.notna(g.at[gid, "wind"]) else "? mph"
+            pr = g.at[gid, "precip"] if "precip" in g and isinstance(g.at[gid, "precip"], str) else ""
+            wx.append(f"{t}, {v}" + (f", {pr}" if pr else ""))
+        else:
+            wx.append("—")
+    return pd.DataFrame({"Result": res, "Weather": wx}, index=g.index)
