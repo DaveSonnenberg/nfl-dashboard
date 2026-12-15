@@ -797,6 +797,13 @@ def personnel_mult(df: pd.DataFrame, market: str) -> np.ndarray:
 # projection uses (model/rec_def_eff2.py, fit 2024-25: elasticity 0.36, e.g. 0.87 ratio -> -4.9%).
 REC_DEF_B = 0.36
 
+# QB pass yds vs his receivers (Dec 2026 backtest, fit 2024-25, graded on 2025-26 DK lines):
+# gap = log(team's summed receiver rec-yds projection / QB pass-yds projection); QB mu x exp(B * (gap - C)).
+# Out of sample: pass-yds Brier 0.2547 -> 0.2543, QB bets at 5%+ edge -22.3 -> -11.4 units ($1 flat).
+# Adjusting receivers the other way was tested and dropped (cut the profitable rec-yds unders).
+QB_GAP_B = 0.556
+QB_GAP_C = 0.013
+
 
 def def_eff_mult(df: pd.DataFrame, market: str) -> np.ndarray:
     if market != "rec_yards" or "opp_ypa_ratio" not in df:
@@ -911,6 +918,11 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
         up["mu_" + mk] = apply(up, mk, coefs[mk]) * np.where(q, QUESTIONABLE_MULT[mk], 1.0)
     uq = Q[~Q["played"]].copy()
     uq["mu_pass_yards"] = apply(uq, "pass_yards", coefs["pass_yards"])
+    # Reconcile QB with his receivers: when the team's summed receiver projection runs above the QB's,
+    # the QB beats his projection (and vice versa). Receivers are left unchanged (that side cost money).
+    rec_sum = up.groupby("team")["mu_rec_yards"].sum()
+    uq["rec_qb_gap"] = np.log(uq["team"].map(rec_sum) / uq["mu_pass_yards"])
+    uq["mu_pass_yards"] *= np.exp(QB_GAP_B * (uq["rec_qb_gap"] - QB_GAP_C)).fillna(1.0)
     uq["mu_carries"] = apply(uq, "qb_carries", coefs["qb_carries"]) if "qb_carries" in coefs else uq["E_qcar"]
     uq["mu_rush_yards"] = (apply(uq, "qb_rush_yards", coefs["qb_rush_yards"]) if "qb_rush_yards" in coefs
                            else uq["E_qcar"] * uq["est_qypc"])
