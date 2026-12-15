@@ -144,6 +144,12 @@ def load_raw(seasons: list[int], current: int | None = None) -> dict:
     sch["fc_wind"] = np.nan
     sch["fc_rain"] = np.nan
     sch["fc_temp"] = np.nan
+    if current is not None:  # nflverse leaves most current-season temps/winds blank; fill from play-by-play text
+        try:
+            wtxt = nfl.load_pbp([current]).select(["game_id", "weather"]).unique().to_pandas()
+            sch = weather.fill_from_text(sch, wtxt)
+        except Exception:
+            pass
     if current is not None:  # forecast wind/rain for upcoming games (Open-Meteo; neutral if unreachable)
         try:
             fc = weather.forecast(sch[sch["season"] == current])
@@ -175,6 +181,9 @@ def _games(sch: pd.DataFrame) -> pd.DataFrame:
     """One row per team per game with lines from the team's view."""
     a = sch[["game_id", "season", "week", "gameday", "home_team", "away_team", "spread_line", "total_line",
              "result", "home_qb_id", "away_qb_id"]].copy()
+    a["roof"] = sch["roof"].to_numpy() if "roof" in sch else None
+    hs = sch["home_score"].to_numpy(float) if "home_score" in sch else np.full(len(sch), np.nan)
+    as_ = sch["away_score"].to_numpy(float) if "away_score" in sch else np.full(len(sch), np.nan)
     pw = weather.played_wind(sch).to_numpy()
     fw = sch["fc_wind"].to_numpy(float) if "fc_wind" in sch else np.full(len(sch), np.nan)
     played = sch["result"].notna().to_numpy()
@@ -190,8 +199,10 @@ def _games(sch: pd.DataFrame) -> pd.DataFrame:
     obs = sch["rain_obs"].to_numpy(float) if "rain_obs" in sch else np.zeros(len(sch))
     fr = sch["fc_rain"].to_numpy(float) if "fc_rain" in sch else np.full(len(sch), np.nan)
     a["rain_x"] = np.nan_to_num(np.where(played, obs, fr), nan=0.0)
-    h = a.rename(columns={"home_team": "team", "away_team": "opp", "home_qb_id": "qb_id"}).assign(home=True)
-    w = a.rename(columns={"away_team": "team", "home_team": "opp", "away_qb_id": "qb_id"}).assign(home=False)
+    h = a.rename(columns={"home_team": "team", "away_team": "opp", "home_qb_id": "qb_id"}).assign(
+        home=True, team_score=hs, opp_score=as_)
+    w = a.rename(columns={"away_team": "team", "home_team": "opp", "away_qb_id": "qb_id"}).assign(
+        home=False, team_score=as_, opp_score=hs)
     g = pd.concat([h, w], ignore_index=True).drop(columns=["away_qb_id", "home_qb_id"], errors="ignore")
     g["team_spread"] = np.where(g["home"], -g["spread_line"], g["spread_line"])  # negative = favored
     g["rest"] = np.where(g["home"], g["home_rest"], g["away_rest"])       # days since last game
