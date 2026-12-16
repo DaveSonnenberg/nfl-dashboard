@@ -98,9 +98,25 @@ def _player_lines(R: dict, market: str, season: int) -> pd.DataFrame:
 
 
 def _ou_summary(g: pd.DataFrame) -> str:
-    """'avg line · overs (%) / unders (%)' for a block of lined games."""
+    """'actual avg vs line avg · overs (%) / unders (%)' for a block of lined games (same games for both averages)."""
     n = len(g); no = int((g["margin"] > 0).sum()); nu = int((g["margin"] < 0).sum())
-    return f"{g['line'].mean():.1f} · {no} ({no / n:.0%}) / {nu} ({nu / n:.0%})"
+    return f"{g['actual'].mean():.1f} vs {g['line'].mean():.1f} · {no} ({no / n:.0%}) / {nu} ({nu / n:.0%})"
+
+
+def _mkt_gap(wide: pd.DataFrame, book: str, market: str) -> pd.Series:
+    """Chosen book's main line minus the median main line of the other books (3+ books), per player_id."""
+    if wide is None or not len(wide) or not book or book == "Consensus" or "player_id" not in wide:
+        return pd.Series(dtype=float)
+    w = wide[(wide["market"] == market)].dropna(subset=["player_id", "line", "over", "under"]).copy()
+    if w.empty:
+        return pd.Series(dtype=float)
+    po, _ = od.implied_no_vig(w["over"], w["under"])
+    w["dist"] = np.abs(np.asarray(po, float) - 0.5)
+    w = w.sort_values("dist").drop_duplicates(["player_id", "book"])
+    mine = w[w["book"] == book].set_index("player_id")["line"]
+    oth = w[w["book"] != book].groupby("player_id").agg(med=("line", "median"), n=("book", "nunique"))
+    oth = oth[oth["n"] >= MKT_MIN_BOOKS]
+    return (mine - oth["med"]).dropna()
 
 
 def _ou(m: float) -> str:
@@ -124,6 +140,8 @@ def _line_cols(X: pd.DataFrame, flag_streaks: bool = True) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["player_id", "l4_lines", "season_lines", "line_flag"])
 
 
+MKT_MIN_BOOKS = 3          # other books needed for a market median
+MKT_FLAG = {"yards": 1.5, "count": 0.5}   # flag when the chosen book is this far from the market median
 PROJ_SHADE_FROM, PROJ_SHADE_FULL = 0.05, 0.30   # Proj shading: starts 5% off the line, full at 30%
 EDGE_MIN = 0.05  # below ~5 pts the model can't separate itself from season-to-season drift
 COUNT_KEYS = {"receptions", "carries", "qb_carries"}
@@ -625,6 +643,12 @@ def render():
     df["Opp"] = [("" if home.get((g, t), True) else "@") + o for g, t, o in zip(df["game_id"], df["team"], df["opp"])]
     df["Game"] = [f"{t} {'@' if o.startswith('@') else 'v'} {o.lstrip('@')}" for t, o in zip(df["team"], df["Opp"])]
     df["Flags"] = [_flags(r, out_by_team) for r in df.to_dict("records")]
+    gap_mkt = _mkt_gap(wide, book, market)
+    if len(gap_mkt):
+        thr = MKT_FLAG["count" if market in COUNT_KEYS else "yards"]
+        short = {"DraftKings": "DK", "FanDuel": "FD", "BetMGM": "MGM", "Caesars": "CZR"}.get(book, book)
+        mf = {pid: f"{short} {g:+g} vs mkt" for pid, g in gap_mkt.items() if abs(g) >= thr}
+        df["Flags"] = [" · ".join(x for x in (mf.get(pid, ""), f) if x) for pid, f in zip(df["player_id"], df["Flags"])]
     XL = _player_lines(R, market, int(R["players"]["season"].max()))
     LC = _line_cols(XL, flag_streaks=market not in COUNT_KEYS)
     if len(LC):
@@ -639,14 +663,16 @@ def render():
 
     show = pd.DataFrame({
         "Player": df["Player"], "Pos": df["Pos"], "Game": df["Game"],
-        "Season /g": df["season_pg"], "Season vs line": df["season_lines"].fillna("—"),
-        "Last 4": df["l4_pg"], "Last 4 vs line": df["l4_lines"].fillna("—"),
+        "Season vs line": [s_ if isinstance(s_, str) else (f"{v:.1f} · no lines" if v == v else "—")
+                           for s_, v in zip(df["season_lines"], df["season_pg"])],
+        "Last 4 vs line": [s_ if isinstance(s_, str) else (f"{v:.1f} · no lines" if v == v else "—")
+                           for s_, v in zip(df["l4_lines"], df["l4_pg"])],
         "Usage": df["Usage"], "Opp allows": df["opp_text"],
         "Proj": df["mu"], "Line": df["line"], "Flags": df["Flags"],
     })
     for c in ["Line"]:  # None -> NaN so blanks show as "—"
         show[c] = pd.to_numeric(show[c], errors="coerce")
-    fmt = {"Season /g": "{:.1f}", "Last 4": "{:.1f}", "Proj": "{:.1f}", "Line": "{:.1f}"}
+    fmt = {"Proj": "{:.1f}", "Line": "{:.1f}"}
     gap = (df["mu"] / df["line"] - 1).to_numpy(float)   # projection vs line, as a share of the line
 
     def proj_color(col):  # red = projection well under the line, green = well over; none within 5%
@@ -665,20 +691,21 @@ def render():
     cc = {"Player": st.column_config.TextColumn(width=160),
           "Pos": st.column_config.TextColumn(width=42),
           "Game": st.column_config.TextColumn(width=88),
-          "Season /g": st.column_config.NumberColumn("Season", width=58, help="Per game this season"),
           "Proj": st.column_config.NumberColumn(width=52, help="Model projection. Shaded by distance from the line: "
                                                 "red = projection under the line, green = over; no shade within 5%, "
                                                 "darkest at 30%+. Sorted by that gap.\n\n" + _track_help(market)),
-          "Season vs line": st.column_config.TextColumn(width=150, help="This season at DraftKings: average line · "
-                                                        "overs (%) / unders (%). Click for the season's game log."),
-          "Last 4 vs line": st.column_config.TextColumn(width=150, help="Last 4 games with a DraftKings line: average "
-                                                        "line · overs (%) / unders (%). Click for the season's game log."),
+          "Season vs line": st.column_config.TextColumn(width=225, help="Games this season with a DraftKings line: "
+                                                        "average actual vs average line · overs (%) / unders (%). Both "
+                                                        "averages use the same games. 'no lines': per game over all games "
+                                                        "played (any offensive snap). Click for the game log."),
+          "Last 4 vs line": st.column_config.TextColumn(width=225, help="Last 4 games with a DraftKings line: average "
+                                                        "actual vs average line · overs (%) / unders (%). 'no lines': last 4 "
+                                                        "games played. Click for the game log."),
           "Line": st.column_config.NumberColumn(width=50),
           "Usage": st.column_config.TextColumn(width=104, help=usage_help),
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
-          "Last 4": st.column_config.NumberColumn(width=52, help="Per game, last 4 games played"),
-          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
+          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), DK +/-N vs mkt (chosen book's line minus the median of 3+ other books, shown at 1.5+ yards or 0.5+ catches/carries; at DK, unders went 56-58% when DK was 1.5+ yards above the market in 2023-26), off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
     # table fills the rest of the window (CSS in app.py), so headers stay visible and the page doesn't scroll
     event = st.dataframe(sty, hide_index=True, width="stretch", height=600, key=f"pm_table_{market}",
                          column_config=cc, on_select="rerun", selection_mode=["single-row", "single-cell"])
