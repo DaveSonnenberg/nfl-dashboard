@@ -1,7 +1,7 @@
 """One-time pull of historical player-prop lines from The Odds API (paid plans only).
 
 One snapshot per game, PRE_KICK minutes before kickoff. Cost: 10 credits x markets x 1 region
-per game (30 for 3 markets) + ~1 credit per kickoff slot to look up event ids.
+per game (50 for 5 markets) + ~1 credit per kickoff slot to look up event ids.
 Results are saved per game (so a stopped run resumes without paying twice) and combined into
 history/props_lines.csv.gz.
 
@@ -24,7 +24,7 @@ import requests
 import odds as od
 
 BASE = "https://api.the-odds-api.com/v4/historical/sports/americanfootball_nfl"
-MARKETS = ["player_reception_yds", "player_rush_yds", "player_pass_yds"]
+MARKETS = ["player_reception_yds", "player_rush_yds", "player_pass_yds", "player_receptions", "player_rush_attempts"]
 PRE_KICK = 15            # minutes before kickoff
 CREDIT_FLOOR = 3000      # stop before remaining credits drop below this
 OUT = Path(__file__).parent / "history"

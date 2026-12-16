@@ -35,14 +35,14 @@ def _track(market: str, pos: str, side: str, edge: float) -> dict | None:
     return _track_record()["groups"].get(f"{market}|{pos}|{side.lower()}|{b}")
 
 def _track_help(market: str) -> str:
-    """Track record for this market as a markdown table (Edge column header tooltip)."""
+    """Track record for this market as a markdown table (Proj column header tooltip)."""
     tr = _track_record()
     rows = [(k.split("|"), v) for k, v in tr["groups"].items() if k.startswith(market + "|")]
     if not rows:
-        return "Model edge on the pick side (model P minus the book's P, margin removed)."
+        return ""
     order = {"5-10": 0, "10-15": 1, "15-20": 2, "20+": 3}
     rows.sort(key=lambda x: (x[0][1], x[0][2], order.get(x[0][3], 9)))
-    lines = ["Model edge on the pick side. **Track record** of past DraftKings picks like these "
+    lines = ["**Model track record** at DraftKings by edge (model P minus the book's P, margin removed) "
              f"({tr['meta'].get('source', '')}):", "", "| Pos | Side | Edge | ROI | Hit | Bets |", "|---|---|---|---|---|---|"]
     for (_, pos, side, b), v in rows:
         lines.append(f"| {pos} | {side} | {b}% | {v['roi']:+.0%} | {v['hit']:.0%} | {v['n']} |")
@@ -51,7 +51,7 @@ def _track_help(market: str) -> str:
 
 LINE_HIST = "history/props_lines_history.csv"
 BIG_MISS = 15      # yards vs the line, two games running -> flag
-HIST_MARKETS = {"rec_yards", "rush_yards", "pass_yards"}   # markets stored in the line history
+HIST_MARKETS = {"receptions", "rec_yards", "carries", "rush_yards", "pass_yards"}   # markets in the line history
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -81,10 +81,11 @@ def _player_lines(R: dict, market: str, season: int) -> pd.DataFrame:
     H = H[(~H["upcoming"]) & (H["season"] == season)]
     Q = R["qb_history"]
     Q = Q[Q["played"] & (Q["season"] == season)].rename(columns={"qb_id": "player_id"})
-    if market == "rec_yards":
-        A = H.assign(actual=H["receiving_yards"])
-    elif market == "rush_yards":
-        A = pd.concat([H.assign(actual=H["rushing_yards"]), Q.assign(actual=Q["rushing_yards"])])
+    if market in ("rec_yards", "receptions"):
+        A = H.assign(actual=H["receiving_yards" if market == "rec_yards" else "receptions"])
+    elif market in ("rush_yards", "carries"):
+        c = "rushing_yards" if market == "rush_yards" else "carries"
+        A = pd.concat([H.assign(actual=H[c]), Q.assign(actual=Q[c])])
     else:
         A = Q.assign(actual=Q["passing_yards"])
     A = A[["player_id", "name", "team", "game_id", "opp", "actual"]].copy()
@@ -100,8 +101,8 @@ def _ou(m: float) -> str:
     return "O" if m > 0 else "U" if m < 0 else "P"
 
 
-def _line_cols(X: pd.DataFrame) -> pd.DataFrame:
-    """Per player: last-4 text, season text, streak flag."""
+def _line_cols(X: pd.DataFrame, flag_streaks: bool = True) -> pd.DataFrame:
+    """Per player: last-4 text, season text, streak flag (yardage markets only: the 15-yard rule was tested there)."""
     rows = []
     for pid, g in X.groupby("player_id", sort=False):
         l4 = " · ".join(f"{_ou(m)} {o} {a:.0f}/{ln:g}" for o, a, ln, m in
@@ -109,7 +110,7 @@ def _line_cols(X: pd.DataFrame) -> pd.DataFrame:
         n = len(g); no = int((g["margin"] > 0).sum()); nu = int((g["margin"] < 0).sum())
         season = f"{g['line'].mean():.1f} · {no} ({no / n:.0%}) / {nu} ({nu / n:.0%})"
         flag = ""
-        if n >= 2 and g["week"].iloc[0] - g["week"].iloc[1] <= 2:
+        if flag_streaks and n >= 2 and g["week"].iloc[0] - g["week"].iloc[1] <= 2:
             m1, m2 = g["margin"].iloc[0], g["margin"].iloc[1]
             if m1 <= -BIG_MISS and m2 <= -BIG_MISS:
                 flag = f"2 straight {BIG_MISS}+ under line"
@@ -602,30 +603,27 @@ def render():
     df["Opp"] = [("" if home.get((g, t), True) else "@") + o for g, t, o in zip(df["game_id"], df["team"], df["opp"])]
     df["Game"] = [f"{t} {'@' if o.startswith('@') else 'v'} {o.lstrip('@')}" for t, o in zip(df["team"], df["Opp"])]
     df["Flags"] = [_flags(r, out_by_team) for r in df.to_dict("records")]
-    LC = _line_cols(_player_lines(R, market, int(R["players"]["season"].max())))
+    LC = _line_cols(_player_lines(R, market, int(R["players"]["season"].max())), flag_streaks=market not in COUNT_KEYS)
     if len(LC):
         df = df.merge(LC, on="player_id", how="left")
         df["Flags"] = [" · ".join(x for x in (lf, f) if isinstance(x, str) and x)
                        for lf, f in zip(df["line_flag"], df["Flags"])]
     else:
         df = df.assign(l4_lines=np.nan, season_lines=np.nan)
-    df = df.sort_values(["edge", "mu"], ascending=[False, False], na_position="last").reset_index(drop=True)
+    # biggest projection-vs-line gaps first (either direction), then players without a line by projection
+    df["_gap"] = (df["mu"] / df["line"] - 1).abs()
+    df = df.sort_values(["_gap", "mu"], ascending=[False, False], na_position="last").reset_index(drop=True)
 
     show = pd.DataFrame({
         "Player": df["Player"], "Pos": df["Pos"], "Game": df["Game"],
         "Season /g": df["season_pg"], "Season vs line": df["season_lines"].fillna("—"),
         "Last 4": df["l4_pg"], "Last 4 vs line": df["l4_lines"].fillna("—"),
         "Usage": df["Usage"], "Opp allows": df["opp_text"],
-        "Proj": df["mu"], "Line": df["line"], "Pick": df["side"], "Edge": df["edge"], "Flags": df["Flags"],
+        "Proj": df["mu"], "Line": df["line"], "Flags": df["Flags"],
     })
-    for c in ["Line", "Edge"]:  # None -> NaN so blanks show as "—"
+    for c in ["Line"]:  # None -> NaN so blanks show as "—"
         show[c] = pd.to_numeric(show[c], errors="coerce")
-    show["Pick"] = show["Pick"].where(show["Pick"].notna(), "—")
-    def hl(v):
-        if pd.isna(v):
-            return ""
-        return "background-color: rgba(34,197,94,.35); font-weight:600" if v >= EDGE_MIN else ""
-    fmt = {"Season /g": "{:.1f}", "Last 4": "{:.1f}", "Proj": "{:.1f}", "Line": "{:.1f}", "Edge": "{:+.1%}"}
+    fmt = {"Season /g": "{:.1f}", "Last 4": "{:.1f}", "Proj": "{:.1f}", "Line": "{:.1f}"}
     gap = (df["mu"] / df["line"] - 1).to_numpy(float)   # projection vs line, as a share of the line
 
     def proj_color(col):  # red = projection well under the line, green = well over; none within 5%
@@ -637,7 +635,7 @@ def render():
                 a = 0.10 + 0.45 * min((abs(v) - PROJ_SHADE_FROM) / (PROJ_SHADE_FULL - PROJ_SHADE_FROM), 1)
                 out.append(f"background-color: rgba({'34,197,94' if v > 0 else '239,68,68'},{a:.2f})")
         return out
-    sty = show.style.format(fmt, na_rep="—").map(hl, subset=["Edge"]).apply(proj_color, subset=["Proj"])
+    sty = show.style.format(fmt, na_rep="—").apply(proj_color, subset=["Proj"])
     usage_help = {"receptions": "Target share · projected targets", "rec_yards": "Target share · projected targets",
                   "carries": "RBs: carry share · YPC. QBs: carries/g · YPC", "rush_yards": "RBs: carry share · YPC. QBs: carries/g · YPC",
                   "pass_yards": "Attempts/g · yards per attempt"}[market]
@@ -647,14 +645,12 @@ def render():
           "Season /g": st.column_config.NumberColumn("Season", width=58, help="Per game this season"),
           "Proj": st.column_config.NumberColumn(width=52, help="Model projection. Shaded by distance from the line: "
                                                 "red = projection under the line, green = over; no shade within 5%, "
-                                                "darkest at 30%+."),
+                                                "darkest at 30%+. Sorted by that gap.\n\n" + _track_help(market)),
           "Season vs line": st.column_config.TextColumn(width=150, help="This season at DraftKings: average line · "
                                                         "overs (%) / unders (%)."),
           "Last 4 vs line": st.column_config.TextColumn(width=440, help="Last 4 games with a DraftKings line, newest "
                                                         "first: O/U · opponent · actual/line."),
           "Line": st.column_config.NumberColumn(width=50),
-          "Pick": st.column_config.TextColumn(width=50),
-          "Edge": st.column_config.NumberColumn(width=58, help=_track_help(market)),
           "Usage": st.column_config.TextColumn(width=104, help=usage_help),
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
