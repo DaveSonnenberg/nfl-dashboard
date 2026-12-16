@@ -161,6 +161,7 @@ def _line_cols(X: pd.DataFrame, flag_streaks: bool = True) -> pd.DataFrame:
 
 
 MKT_MIN_BOOKS = 3          # other books needed for a market median
+MKT_BOOK = "DraftKings"    # the book the vs-market flag is computed for
 MKT_FLAG = {"yards": 1.5, "count": 0.5}   # flag when the chosen book is this far from the market median
 PROJ_SHADE_FROM, PROJ_SHADE_FULL = 0.05, 0.30   # Proj shading: starts 5% off the line, full at 30%
 EDGE_MIN = 0.05  # below ~5 pts the model can't separate itself from season-to-season drift
@@ -663,10 +664,10 @@ def render():
     df["Opp"] = [("" if home.get((g, t), True) else "@") + o for g, t, o in zip(df["game_id"], df["team"], df["opp"])]
     df["Game"] = [f"{t} {'@' if o.startswith('@') else 'v'} {o.lstrip('@')}" for t, o in zip(df["team"], df["Opp"])]
     df["Flags"] = [_flags(r, out_by_team) for r in df.to_dict("records")]
-    gap_mkt = _mkt_gap(wide, book, market)
+    gap_mkt = _mkt_gap(wide, MKT_BOOK, market)   # always DraftKings vs the rest, whatever Book is selected
     if len(gap_mkt):
         thr = MKT_FLAG["count" if market in COUNT_KEYS else "yards"]
-        short = {"DraftKings": "DK", "FanDuel": "FD", "BetMGM": "MGM", "Caesars": "CZR"}.get(book, book)
+        short = "DK"
         mf = {pid: f"{short} {g:+g} vs mkt" for pid, g in gap_mkt.items() if abs(g) >= thr}
         df["Flags"] = [" · ".join(x for x in (mf.get(pid, ""), f) if x) for pid, f in zip(df["player_id"], df["Flags"])]
     XL = _player_lines(R, market, int(R["players"]["season"].max()))
@@ -725,7 +726,7 @@ def render():
           "Usage": st.column_config.TextColumn(width=104, help=usage_help),
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
-          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), DK +/-N vs mkt (chosen book's line minus the median of 3+ other books, shown at 1.5+ yards or 0.5+ catches/carries; at DK, unders went 56-58% when DK was 1.5+ yards above the market in 2023-26)." + _mkt_record() + " Also: off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
+          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), DK +/-N vs mkt (DraftKings' line minus the median of 3+ other books, whatever Book is selected; needs an Odds pull; shown at 1.5+ yards or 0.5+ catches/carries; at DK, unders went 56-58% when DK was 1.5+ yards above the market in 2023-26)." + _mkt_record() + " Also: off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
     # table fills the rest of the window (CSS in app.py), so headers stay visible and the page doesn't scroll
     event = st.dataframe(sty, hide_index=True, width="stretch", height=600, key=f"pm_table_{market}",
                          column_config=cc, on_select="rerun", selection_mode=["single-row", "single-cell"])
