@@ -97,6 +97,12 @@ def _player_lines(R: dict, market: str, season: int) -> pd.DataFrame:
     return X.sort_values(["player_id", "week"], ascending=[True, False])
 
 
+def _ou_summary(g: pd.DataFrame) -> str:
+    """'avg line · overs (%) / unders (%)' for a block of lined games."""
+    n = len(g); no = int((g["margin"] > 0).sum()); nu = int((g["margin"] < 0).sum())
+    return f"{g['line'].mean():.1f} · {no} ({no / n:.0%}) / {nu} ({nu / n:.0%})"
+
+
 def _ou(m: float) -> str:
     return "O" if m > 0 else "U" if m < 0 else "P"
 
@@ -105,10 +111,8 @@ def _line_cols(X: pd.DataFrame, flag_streaks: bool = True) -> pd.DataFrame:
     """Per player: last-4 text, season text, streak flag (yardage markets only: the 15-yard rule was tested there)."""
     rows = []
     for pid, g in X.groupby("player_id", sort=False):
-        l4 = " · ".join(f"{_ou(m)} {o} {a:.0f}/{ln:g}" for o, a, ln, m in
-                        zip(g["opp"].head(4), g["actual"].head(4), g["line"].head(4), g["margin"].head(4)))
-        n = len(g); no = int((g["margin"] > 0).sum()); nu = int((g["margin"] < 0).sum())
-        season = f"{g['line'].mean():.1f} · {no} ({no / n:.0%}) / {nu} ({nu / n:.0%})"
+        season, l4 = _ou_summary(g), _ou_summary(g.head(4))
+        n = len(g)
         flag = ""
         if flag_streaks and n >= 2 and g["week"].iloc[0] - g["week"].iloc[1] <= 2:
             m1, m2 = g["margin"].iloc[0], g["margin"].iloc[1]
@@ -343,6 +347,24 @@ def _defense_window(R: dict, market: str, opp: str, qb: bool = False):
     st.markdown(f"### {opp} defense · {kind.replace('qb_', 'QB ')} allowed · {season}")
     defense_log.show(kind, season, opp, history=R["history"], key="pm", games=R["games"],
                      absences=R.get("absences"), roster=R.get("roster"))
+
+
+@st.dialog("Season vs line", width="medium")
+def _line_log_window(market: str, name: str, g: pd.DataFrame):
+    label = pm.MARKETS.get(market, market)
+    st.markdown(f"**{name}** · {label} · DraftKings line 15 minutes before kickoff")
+    if g is None or g.empty:
+        st.caption("No DraftKings lines on file for this player this season.")
+        return
+    st.caption(f"Season: {_ou_summary(g)} · Last 4: {_ou_summary(g.head(4))}")
+    t = pd.DataFrame({"Wk": g["week"].astype(int), "Opp": g["opp"], "Line": g["line"], "Actual": g["actual"],
+                      "+/-": g["margin"], "O/U": [_ou(m) for m in g["margin"]]})
+
+    def ou_color(col):
+        return ["background-color: rgba(34,197,94,.30)" if v == "O" else
+                "background-color: rgba(239,68,68,.30)" if v == "U" else "" for v in col]
+    sty = t.style.format({"Line": "{:g}", "Actual": "{:.0f}", "+/-": "{:+.1f}"}).apply(ou_color, subset=["O/U"])
+    st.dataframe(sty, hide_index=True, width="stretch", height=35 * (len(t) + 1) + 3)
 
 
 @st.dialog("Player", width="large")
@@ -603,7 +625,8 @@ def render():
     df["Opp"] = [("" if home.get((g, t), True) else "@") + o for g, t, o in zip(df["game_id"], df["team"], df["opp"])]
     df["Game"] = [f"{t} {'@' if o.startswith('@') else 'v'} {o.lstrip('@')}" for t, o in zip(df["team"], df["Opp"])]
     df["Flags"] = [_flags(r, out_by_team) for r in df.to_dict("records")]
-    LC = _line_cols(_player_lines(R, market, int(R["players"]["season"].max())), flag_streaks=market not in COUNT_KEYS)
+    XL = _player_lines(R, market, int(R["players"]["season"].max()))
+    LC = _line_cols(XL, flag_streaks=market not in COUNT_KEYS)
     if len(LC):
         df = df.merge(LC, on="player_id", how="left")
         df["Flags"] = [" · ".join(x for x in (lf, f) if isinstance(x, str) and x)
@@ -647,9 +670,9 @@ def render():
                                                 "red = projection under the line, green = over; no shade within 5%, "
                                                 "darkest at 30%+. Sorted by that gap.\n\n" + _track_help(market)),
           "Season vs line": st.column_config.TextColumn(width=150, help="This season at DraftKings: average line · "
-                                                        "overs (%) / unders (%)."),
-          "Last 4 vs line": st.column_config.TextColumn(width=440, help="Last 4 games with a DraftKings line, newest "
-                                                        "first: O/U · opponent · actual/line."),
+                                                        "overs (%) / unders (%). Click for the season's game log."),
+          "Last 4 vs line": st.column_config.TextColumn(width=150, help="Last 4 games with a DraftKings line: average "
+                                                        "line · overs (%) / unders (%). Click for the season's game log."),
           "Line": st.column_config.NumberColumn(width=50),
           "Usage": st.column_config.TextColumn(width=104, help=usage_help),
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
@@ -666,6 +689,8 @@ def render():
         i, col = cells[0]
         if col == "Opp allows":
             token, action = ("def", market, df.iloc[i]["opp"]), "def"
+        elif col in ("Season vs line", "Last 4 vs line"):
+            token, action = ("lines", market, df.iloc[i]["player_id"]), "lines"
         elif col == "Player":
             token, action = ("player", market, df.iloc[i]["player_id"]), "player"
             rows = [i]
@@ -677,6 +702,9 @@ def render():
         st.session_state["pm_last_open"] = token
         if action == "player":
             _player_window(R, market, df.iloc[rows[0]].to_dict())
+        elif action == "lines":
+            row = df.iloc[cells[0][0]]
+            _line_log_window(market, row["Player"], XL[XL["player_id"] == row["player_id"]] if len(XL) else XL)
         else:
             row = df.iloc[cells[0][0]]
             _defense_window(R, market, row["opp"], qb=row.get("Pos") == "QB")
