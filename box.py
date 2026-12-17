@@ -51,11 +51,22 @@ def runs(pbp: pd.DataFrame, ftn: pd.DataFrame) -> pd.DataFrame:
     return X[X["n_defense_box"].between(4, 11)]
 
 
+def _pbp_cols(season: int) -> pd.DataFrame:
+    """Only the play-by-play columns box counts need (reading the whole file takes ~500 MB more memory)."""
+    import polars as pl
+    try:
+        url = f"https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{season}.parquet"
+        return pl.read_parquet(url, columns=PBP_COLS).to_pandas()
+    except Exception:
+        import nflreadpy as nfl
+        return nfl.load_pbp([season]).select(PBP_COLS).to_pandas()
+
+
 def load(season: int, pbp: pd.DataFrame | None = None) -> pd.DataFrame:
     """Runs for one season from nflverse (FTN charting starts 2022)."""
     import nflreadpy as nfl
     if pbp is None:
-        pbp = nfl.load_pbp([season]).select(PBP_COLS).to_pandas()
+        pbp = _pbp_cols(season)
     ftn = nfl.load_ftn_charting([season]).select(["nflverse_game_id", "nflverse_play_id", "n_defense_box"]).to_pandas()
     return runs(pbp[pbp["season"] == season], ftn)
 
@@ -105,13 +116,12 @@ def current(season: int, week: int, pbp: pd.DataFrame | None = None) -> pd.Serie
 
 def history(seasons: list[int]) -> pd.DataFrame:
     """season, week, defteam, box: pre-game values for every week of `seasons` (for tracking)."""
-    out, prev = [], None
-    for s in sorted(set([min(seasons) - 1] + list(seasons))):
+    out, prev = [], prior_effects(min(seasons) - 1)
+    for s in sorted(seasons):
         X = load(s)
-        if prev is not None and s in seasons:
-            for w in range(1, int(X["week"].max()) + 2):
-                v = pregame(X, prev, w)
-                out.append(pd.DataFrame({"season": s, "week": w, "defteam": v.index, "box": v.to_numpy()}))
+        for w in range(1, int(X["week"].max()) + 2):
+            v = pregame(X, prev, w)
+            out.append(pd.DataFrame({"season": s, "week": w, "defteam": v.index, "box": v.to_numpy()}))
         prev = effects(X)[0]
     return pd.concat(out, ignore_index=True)
 

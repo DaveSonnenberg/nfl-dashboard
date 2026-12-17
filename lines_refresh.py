@@ -126,13 +126,16 @@ def _append(new: pd.DataFrame) -> int:
         return 0
     path = ROOT / HIST
     raw = path.read_bytes()
-    sep = b"" if raw.endswith(b"\n") else b"\r\n"
-    path.write_bytes(raw + sep + new.to_csv(index=False, header=False, lineterminator="\r\n").encode())
+    eol = "\r\n" if b"\r\n" in raw[:4096] else "\n"      # match the file (currently plain \n)
+    sep = b"" if raw.endswith(b"\n") else eol.encode()
+    path.write_bytes(raw + sep + new.to_csv(index=False, header=False, lineterminator=eol).encode())
     return len(new)
 
 
 def _run_tracker(script: str) -> str:
-    r = subprocess.run([sys.executable, script], cwd=ROOT, capture_output=True, text=True, timeout=900)
+    # box tracker: recompute this season only and keep earlier seasons' rows (keeps memory low on Streamlit Cloud)
+    args = ["--current"] if script.endswith("box_track.py") else []
+    r = subprocess.run([sys.executable, script, *args], cwd=ROOT, capture_output=True, text=True, timeout=900)
     if r.returncode:
         raise RuntimeError(f"{script} failed: {(r.stderr or r.stdout)[-400:]}")
     return r.stdout.strip()
