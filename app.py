@@ -2,7 +2,7 @@
 
 Run locally:  streamlit run app.py
 Data: nflverse (refreshed nightly in season), cached here for 6 hours.
-Tabs: Props (projections vs lines) · Matchups (defense vs role) · QB rushing.
+Tabs: Props (projections vs lines) · Matchups (defense vs role) · Credit spreads (FRED).
 Each tab has its own filters at the top; there is no sidebar.
 """
 
@@ -16,6 +16,7 @@ import nfl_data as d
 import defense_log
 import game_ratings
 import props_tab
+import credit_tab
 
 st.set_page_config(page_title="NFL Props", page_icon="🏈", layout="wide",
                    initial_sidebar_state="collapsed")
@@ -178,10 +179,12 @@ def render_matchups():
             st.dataframe(season_ov, hide_index=True)
 
 
-tab_props, tab_match = st.tabs(["Props", "Matchups"])
+tab_props, tab_match, tab_credit = st.tabs(["Props", "Matchups", "Credit spreads"])
 with tab_props:
     props_tab.render()
 with tab_match:
     render_matchups()
+with tab_credit:
+    credit_tab.render()
 
 st.caption("Data: nflverse (CC-BY 4.0) + FTN charting (CC-BY-SA 4.0) via nflreadpy.")
