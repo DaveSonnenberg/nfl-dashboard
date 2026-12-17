@@ -36,14 +36,22 @@ def dk_main(L: pd.DataFrame) -> pd.DataFrame:
 
 
 def stats(seasons: list[int]) -> pd.DataFrame:
-    import nflreadpy as nfl
-    W = nfl.load_player_stats(seasons).to_pandas()
+    from nflcols import player_stats
+    W = player_stats(seasons, ["player_display_name", "team", "position"] + [v[2] for v in SIGNALS.values()])
     W = W[W["season_type"] == "REG"].assign(key=lambda d: d["player_display_name"].map(pm.norm_name))
     return W.drop_duplicates(["season", "week", "key"])
 
 
-def main():
+def main(current_only: bool = False):
+    """Rebuild model/box_track.csv. current_only: recompute the latest season and keep the saved rows for
+    earlier ones (loads one season of play-by-play, small enough for Streamlit Cloud)."""
     L = dk_main(pd.read_csv(LINES))
+    keep = pd.DataFrame()
+    if current_only and OUT.exists():
+        cur = int(L["season"].max())
+        keep = pd.read_csv(OUT)
+        keep = keep[keep["season"] < cur]
+        L = L[L["season"] == cur]
     seasons = sorted(L["season"].unique().tolist())
     W = stats(seasons)
     B = box.history(seasons).rename(columns={"defteam": "opp"})
@@ -63,14 +71,16 @@ def main():
         rows.append(X)
     cols = ["signal", "season", "week", "game_id", "player_raw", "team", "opp", "box", "line", "over", "under",
             "side", "actual", "result", "roi"]
-    T = pd.concat(rows)[cols].sort_values(["signal", "season", "week", "game_id", "player_raw"])
+    T = pd.concat(rows)[cols]
     T["box"] = T["box"].round(3)
+    T = pd.concat([keep, T], ignore_index=True).sort_values(["signal", "season", "week", "game_id", "player_raw"])
     T.to_csv(OUT, index=False)
     for (sig, s), d in T.groupby(["signal", "season"]):
         g = d[d["result"] != "push"]
         print(f"{sig} {s}: {len(d)} bets, {(g['result'] == d['side'].iloc[0]).mean():.1%} hit, {d['roi'].mean():+.1%} ROI")
     print(f"wrote {len(T)} rows -> {OUT}")
+    return T
 
 
 if __name__ == "__main__":
-    main()
+    main(current_only="--current" in sys.argv)

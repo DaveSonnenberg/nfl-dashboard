@@ -124,6 +124,67 @@ def _mkt_record() -> str:
             f"{int(d.loc[d['season'] == cur, 'week'].max())}.")
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _lines_missing(season: int) -> pd.DataFrame:
+    import lines_refresh as lr
+    return lr.missing(season)
+
+
+def _lines_button(col, key: str | None, season: int):
+    """Lines: add closing lines for completed games to the line history, rebuild the trackers, save to GitHub."""
+    import lines_refresh as lr
+    try:
+        token = st.secrets.get("GITHUB_TOKEN")
+    except Exception:
+        token = None
+    box = col.popover("Lines", icon=":material/history:", width="stretch",
+                      help="Add closing prop lines for completed games to the line history (Season / Last 4 vs "
+                           "line, flags and track records). Click any time after Monday night's game.")
+    with box:
+        if not key:
+            st.warning("No ODDS_API_KEY in the app's Secrets.")
+            return
+        try:
+            G = _lines_missing(season)
+        except Exception as e:
+            st.error(f"Couldn't check the schedule: {e}")
+            return
+        if G.empty:
+            st.success(f"Line history is up to date through {season} week {int(lr.hp.games([season])['week'].max())}.")
+            return
+        wk = ", ".join(str(w) for w in sorted(G["week"].unique()))
+        st.write(f"**{len(G)} completed games** missing (week {wk}) · about **{lr.estimate(G):,} credits** "
+                 f"(stops if credits left fall below {lr.CREDIT_FLOOR:,}).")
+        if not token:
+            st.warning("No GITHUB_TOKEN in the app's Secrets: new lines would be lost when the app restarts. "
+                       "Add a fine-grained GitHub token (nfl-dashboard only, Contents: Read and write).")
+        if st.button("Pull and save", type="primary", disabled=not token, key="lines_go"):
+            bar, line = st.progress(0.0), st.empty()
+
+            def prog(k, n, gid, s):
+                bar.progress(min(k / max(n, 1), 1.0))
+                line.caption(f"{k}/{n} · {gid} · credits used {s['used']:.0f}")
+
+            try:
+                with st.spinner("Pulling lines, rebuilding trackers, saving to GitHub…"):
+                    r = lr.refresh(key, token, season, prog)
+            except Exception as e:
+                st.error(f"Lines refresh failed: {e}")
+                return
+            st.cache_data.clear()
+            left = "?" if r["remaining"] is None else f"{r['remaining']:,.0f}"
+            msg = f"Added {r['rows']:,} lines from {r['games']} games · credits used {r['used']:.0f}, left {left}."
+            (st.warning if r["stop"] else st.success)(msg + (f" Stopped early: {r['stop']}." if r["stop"] else ""))
+            for nm, v in r["records"].items():
+                if isinstance(v, tuple) and v[0]:
+                    st.caption(f"{r['records']['season']} {nm}: {v[1]:.0%} hit, {v[2]:+.1%} ROI ({v[0]} bets)")
+            if r["empty"] or r["unmatched"]:
+                st.caption(f"No lines posted for {r['empty'] + len(r['unmatched'])} game(s); they'll show as "
+                           f"missing again.")
+            if r["saved_to_github"]:
+                st.caption("Saved to GitHub. The app reloads with the new lines in a minute or so.")
+
+
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
 def _box_record() -> str:
     """Running record of the Heavy box D signal (model/box_track.csv, rebuilt weekly)."""
@@ -593,7 +654,7 @@ def render():
     auto = _projections(season, ())["out"]
     auto = auto[auto["inj_status"].isin(["Out", "IR/reserve"])]
     # ---------------- one compact control row
-    c_mk, c_bk, c_tm, c_out, c_only, c_odds, c_ln = st.columns([2.2, 1.6, 1.8, 3.2, 1.3, 1.1, 0.9],
+    c_mk, c_bk, c_tm, c_out, c_only, c_odds, c_lr, c_ln = st.columns([2.2, 1.6, 1.8, 2.9, 1.3, 1.1, 1.1, 0.9],
                                                                vertical_alignment="bottom")
     market = c_mk.selectbox("Market", list(pm.MARKETS), index=list(pm.MARKETS).index("pass_yards"),
                             format_func=pm.MARKETS.get, key="pm_market")
@@ -624,6 +685,8 @@ def render():
     else:
         c_odds.button("Odds", icon=":material/refresh:", width="stretch", disabled=True,
                       help="No ODDS_API_KEY in the app's Secrets. Enter lines by hand under ✎.")
+
+    _lines_button(c_lr, key, season)
 
     wide = od.parse(payload) if payload else pd.DataFrame()
     books = ["Consensus"] + (sorted(wide["book"].dropna().unique()) if len(wide) else [])

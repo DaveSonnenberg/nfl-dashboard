@@ -46,8 +46,8 @@ def flagged(L: pd.DataFrame) -> pd.DataFrame:
 
 
 def actuals(seasons: list[int]) -> pd.DataFrame:
-    import nflreadpy as nfl
-    W = nfl.load_player_stats(seasons).to_pandas()
+    from nflcols import player_stats
+    W = player_stats(seasons, ["player_display_name"] + list(STAT.values()))
     W = W[W["season_type"] == "REG"]
     rows = []
     for mk, c in STAT.items():
@@ -90,6 +90,7 @@ def main():
         print(s, summary(T, s))
     print("all", summary(T))
     print(f"wrote {len(T)} rows -> {OUT}")
+    return T
 
 
 if __name__ == "__main__":
