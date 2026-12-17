@@ -26,6 +26,7 @@ import pandas as pd
 import polars as pl
 from scipy import stats
 
+import box
 import personnel
 import weather
 
@@ -145,8 +146,10 @@ def load_raw(seasons: list[int], current: int | None = None) -> dict:
     sch["fc_rain"] = np.nan
     sch["fc_temp"] = np.nan
     if current is not None:  # nflverse leaves most current-season temps/winds blank; fill from play-by-play text
+        pbp = None
         try:
-            wtxt = nfl.load_pbp([current]).select(["game_id", "weather"]).unique().to_pandas()
+            pbp = nfl.load_pbp([current]).select(list(dict.fromkeys(box.PBP_COLS + ["weather"]))).to_pandas()
+            wtxt = pbp[["game_id", "weather"]].drop_duplicates()
             sch = weather.fill_from_text(sch, wtxt)
             w = wtxt.drop_duplicates("game_id").set_index("game_id")["weather"]
             outdoor = sch["roof"].fillna("").isin(["outdoors", "open"])
@@ -177,7 +180,13 @@ def load_raw(seasons: list[int], current: int | None = None) -> dict:
         contracts = nfl.load_contracts().select(["gsis_id", "position", "year_signed"]).to_pandas()
     except Exception:
         contracts = None
-    return {"ps": ps, "sn": sn, "sch": sch, "players": players, "inj": inj, "rost": rost, "contracts": contracts}
+    box_def = pd.Series(dtype=float)
+    if current is not None:  # each defense's box-count tendency going into the next week (FTN charting)
+        played = sch[(sch["season"] == current) & sch["home_score"].notna()]["week"]
+        box_def = box.current(current, int(played.max()) + 1 if len(played) else 1,
+                              pbp.drop(columns="weather") if pbp is not None else None)
+    return {"ps": ps, "sn": sn, "sch": sch, "players": players, "inj": inj, "rost": rost, "contracts": contracts,
+            "box": box_def}
 
 
 def _games(sch: pd.DataFrame) -> pd.DataFrame:
@@ -947,6 +956,10 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
     q = up["inj_status"].eq("Questionable").to_numpy()
     for mk in ["receptions", "rec_yards", "carries", "rush_yards"]:
         up["mu_" + mk] = apply(up, mk, coefs[mk]) * np.where(q, QUESTIONABLE_MULT[mk], 1.0)
+    # opponent's box-count tendency (net of opponents): RB rushing yards fall vs heavy-box defenses (box.py)
+    up["opp_box"] = up["opp"].map(raw.get("box", pd.Series(dtype=float))).astype(float)
+    rb = up["pos"].eq("RB").to_numpy()
+    up["mu_rush_yards"] *= np.where(rb, np.exp(box.BOX_B * up["opp_box"].fillna(0.0)), 1.0)
     uq = Q[~Q["played"]].copy()
     uq["mu_pass_yards"] = apply(uq, "pass_yards", coefs["pass_yards"])
     # Reconcile QB with his receivers: when the team's summed receiver projection runs above the QB's,

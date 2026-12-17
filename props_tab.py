@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import box
 import odds as od
 import props_model as pm
 
@@ -121,6 +122,27 @@ def _mkt_record() -> str:
     return (f" Signal, not a rule. Record when DK was 1.5+ rec/rush yards above the market, betting the DK under: "
             f"{cur} {rec(d[d['season'] == cur])}; all tracked seasons {rec(d)}; through week "
             f"{int(d.loc[d['season'] == cur, 'week'].max())}.")
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _box_record() -> str:
+    """Running record of the Heavy box D signal (model/box_track.csv, rebuilt weekly)."""
+    from pathlib import Path
+    try:
+        T = pd.read_csv(Path(pm.__file__).parent / "model" / "box_track.csv")
+    except (OSError, ValueError):
+        return ""
+    d = T[(T["signal"] == "heavy_box_rb_under") & T["roi"].notna()]
+    if d.empty:
+        return ""
+    def rec(x):
+        g = x[x["result"] != "push"]
+        return f"{(g['result'] == 'under').mean():.0%} unders, {x['roi'].mean():+.1%} ROI ({len(x)} bets)"
+    cur = int(d["season"].max())
+    return (f" Heavy box D (RB rushing yards): the opponent is in the top third of defenses for stacking the box on "
+            f"early-down runs, net of who they played (FTN charting); the projection already includes about -5% per "
+            f"sd. Signal, not a rule. DK under record: {cur} {rec(d[d['season'] == cur])}; all tracked seasons "
+            f"{rec(d)}; through week {int(d.loc[d['season'] == cur, 'week'].max())}.")
 
 
 def _mkt_gap(wide: pd.DataFrame, book: str, market: str) -> pd.Series:
@@ -271,7 +293,7 @@ def _market_frame(R: dict, market: str, force_ids: set | None = None) -> pd.Data
         "opp_val": rb["opp_carries_pg" if stat == "carries" else "opp_rush_yds_pg"],
         "opp_label": "to RBs", "opp_group": "rb",
         "mu": rb["mu_" + market], "games": rb["c_g"], "inj": rb["inj_status"], "new_team": rb["new_team"], "wind": rb.get("wind"), "rain": rb.get("rain_x"), "temp": rb.get("temp"), "rest": rb.get("rest"), "opp_rest": rb.get("opp_rest"), **{f: rb.get(f) for f in pm.personnel.FEATURES},
-        "ret": rb["returning"].fillna(False),
+        "ret": rb["returning"].fillna(False), "opp_box": rb.get("opp_box"),
         "team_spread": rb["team_spread"], "total_line": rb["total_line"], "dist_key": market, "kind": "skill",
     })
     rb_df["_detail"] = rb.to_dict("records")
@@ -670,6 +692,9 @@ def render():
         short = "DK"
         mf = {pid: f"{short} {g:+g} vs mkt" for pid, g in gap_mkt.items() if abs(g) >= thr}
         df["Flags"] = [" · ".join(x for x in (mf.get(pid, ""), f) if x) for pid, f in zip(df["player_id"], df["Flags"])]
+    if market == "rush_yards" and "opp_box" in df:   # signal, not a rule (box.py; model/box_track.csv)
+        hb = df["kind"].eq("skill") & (pd.to_numeric(df["opp_box"], errors="coerce") >= box.HEAVY_BOX)
+        df["Flags"] = [" · ".join(x for x in ("Heavy box D" if h else "", f) if x) for h, f in zip(hb, df["Flags"])]
     XL = _player_lines(R, market, int(R["players"]["season"].max()))
     LC = _line_cols(XL, flag_streaks=market not in COUNT_KEYS)
     if len(LC):
@@ -726,7 +751,7 @@ def render():
           "Usage": st.column_config.TextColumn(width=104, help=usage_help),
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
-          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), DK +/-N vs mkt (DraftKings' line minus the median of 3+ other books, whatever Book is selected; needs an Odds pull; shown at 1.5+ yards or 0.5+ catches/carries; at DK, unders went 56-58% when DK was 1.5+ yards above the market in 2023-26)." + _mkt_record() + " Also: off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
+          "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), DK +/-N vs mkt (DraftKings' line minus the median of 3+ other books, whatever Book is selected; needs an Odds pull; shown at 1.5+ yards or 0.5+ catches/carries; at DK, unders went 56-58% when DK was 1.5+ yards above the market in 2023-26)." + _mkt_record() + _box_record() + " Also: off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
     # table fills the rest of the window (CSS in app.py), so headers stay visible and the page doesn't scroll
     event = st.dataframe(sty, hide_index=True, width="stretch", height=600, key=f"pm_table_{market}",
                          column_config=cc, on_select="rerun", selection_mode=["single-row", "single-cell"])
