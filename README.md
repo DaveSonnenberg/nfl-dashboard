@@ -33,14 +33,7 @@ for this repo only with *Contents: Read and write*.
 
 Three tabs, each with its own filters at the top (no sidebar):
 **Props** · **Matchups** (This week / Defense grid / Defense game log / Team roles)
-· **Credit spreads**.
-
-## Credit spreads tab
-
-`credit_tab.py`. ICE BofA option-adjusted spreads (AAA, BBB, BB, B, CCC, IG, HY) pulled from
-FRED's public CSV endpoint (no API key), cached 6 hours. Shows a stress ladder (which tiers moved
-unusually fast in the last month), inter-tier gaps (BBB−AAA, HY−IG, B−BB, CCC−B, CCC−BB) and
-charts. FRED only keeps ~3 years of ICE data, so percentiles are vs that window.
+· **QB rushing**.
 
 ## Props tab
 
