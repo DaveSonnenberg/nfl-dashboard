@@ -593,8 +593,8 @@ def render():
     auto = _projections(season, ())["out"]
     auto = auto[auto["inj_status"].isin(["Out", "IR/reserve"])]
     # ---------------- one compact control row
-    c_mk, c_bk, c_tm, c_out, c_only, c_odds, c_ln = st.columns([2.2, 1.6, 1.8, 3.2, 1.3, 1.1, 0.9],
-                                                               vertical_alignment="bottom")
+    c_mk, c_bk, c_tm, c_out, c_only, c_odds, c_hist, c_ln = st.columns([2.2, 1.6, 1.8, 3.2, 1.3, 1.1, 1.1, 0.9],
+                                                                       vertical_alignment="bottom")
     market = c_mk.selectbox("Market", list(pm.MARKETS), index=list(pm.MARKETS).index("pass_yards"),
                             format_func=pm.MARKETS.get, key="pm_market")
     official = ", ".join(f"{n} ({t}{', IR' if s_ == 'IR/reserve' else ''})"
@@ -624,6 +624,11 @@ def render():
     else:
         c_odds.button("Odds", icon=":material/refresh:", width="stretch", disabled=True,
                       help="No ODDS_API_KEY in the app's Secrets. Enter lines by hand under ✎.")
+
+    # ---------------- line history (separate from odds: adds completed games' closing lines, rebuilds trackers)
+    import lines_refresh
+    if lines_refresh.render(c_hist):
+        _line_history.clear(); _mkt_record.clear(); _box_record.clear()
 
     wide = od.parse(payload) if payload else pd.DataFrame()
     books = ["Consensus"] + (sorted(wide["book"].dropna().unique()) if len(wide) else [])

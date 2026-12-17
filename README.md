@@ -20,6 +20,15 @@ it for 6 hours. Nothing to schedule or maintain.
 Optional: in the app's Streamlit settings → *Sharing*, restrict viewers to
 your email.
 
+## Line history button
+
+**Lines** (Props tab, next to Odds) adds closing prop lines for completed games not yet in
+`history/props_lines_history.csv` (all books, 5 markets; ~50 credits a game; stops below 500,000
+credits), reruns `model/dk_mkt_track.py` and `model/box_track.py`, and commits those three files to
+`main`. Click it any time after Monday night; it shows what's missing first and does nothing if
+the history is up to date. Needs `GITHUB_TOKEN` in the app's Secrets: a fine-grained GitHub token
+for this repo only with *Contents: Read and write*.
+
 ## Layout (v1.4)
 
 Three tabs, each with its own filters at the top (no sidebar):
