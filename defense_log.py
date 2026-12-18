@@ -113,6 +113,19 @@ def receiving(history: pd.DataFrame, season: int, defteam: str, stat: str) -> pd
     return pd.DataFrame(out).sort_values("Wk") if out else pd.DataFrame()
 
 
+def role_shares(history: pd.DataFrame, season: int, defteam: str | None = None) -> pd.Series:
+    """Share of team targets that went to each role against `defteam` this season (all defenses if None)."""
+    h = history[(~history["upcoming"]) & (history["season"] == season)]
+    if defteam is not None:
+        h = h[h["opp"] == defteam]
+    if h.empty:
+        return pd.Series(dtype=float)
+    drole = np.where(h["role"].astype(str).str.startswith("RB"), "RB", h["role"])
+    tgt = h.groupby(drole)["targets"].sum()
+    team = h.drop_duplicates(["game_id", "team"])["team_targets"].sum()
+    return (tgt / team).reindex(ROLES) if team else pd.Series(dtype=float)
+
+
 OUT_POS = {"rushing": ["QB", "WR", "TE", "RB", "OL"], "passing": ["QB", "WR", "TE", "RB", "OL"],
            "qb_rushing": ["WR", "TE", "RB", "OL"], "receiving": ["WR", "TE", "RB"]}
 OUT_COL = "Offense out"
@@ -202,9 +215,21 @@ def show(kind: str, season: int, defteam: str, weeks=None, history=None, stat="r
             st.info("No games yet.")
             return
         log = add_context(log, kind, season, defteam, games, history, absences, roster)
-        st.caption("Each entry reads receptions/targets, yards. Roles as in the Props table (by target share entering the game)."
-                   + CONTEXT_NOTE * (games is not None))
-        st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}", column_config=_widths(log),
+        cfg = _widths(log) or {}
+        sh, lg = role_shares(history, season, defteam), role_shares(history, season)
+        names = {}
+        for r in ROLES:     # header "WR1 · 26%": share of targets this defense allowed to that role
+            if r in log.columns and pd.notna(sh.get(r)):
+                names[r] = f"{r} · {sh[r]:.0%}"
+                cfg[names[r]] = st.column_config.TextColumn(
+                    width=200, help=f"{r}s got {sh[r]:.1%} of team targets vs {defteam} this season "
+                                    f"(league: {lg.get(r, float('nan')):.1%}).")
+                cfg.pop(r, None)
+        log = log.rename(columns=names)
+        st.caption("Each entry reads receptions/targets, yards. Roles as in the Props table (by target share entering the game). "
+                   "Header % = share of the offense's targets that went to that role against this defense this season "
+                   "(hover for the league average)." + CONTEXT_NOTE * (games is not None))
+        st.dataframe(log, hide_index=True, width="stretch", key=f"dl_{key}", column_config=cfg or None,
                      height=35 * (len(log) + 1) + 3)
         return
     log = add_context(log, kind, season, defteam, games, history, absences, roster)
