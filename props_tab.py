@@ -279,6 +279,7 @@ def _market_frame(R: dict, market: str, force_ids: set | None = None) -> pd.Data
             "mu": up["mu_" + market], "games": up["c_g"], "inj": up["inj_status"], "new_team": up["new_team"], "wind": up.get("wind"), "rain": up.get("rain_x"), "temp": up.get("temp"), "rest": up.get("rest"), "opp_rest": up.get("opp_rest"), **{f: up.get(f) for f in pm.personnel.FEATURES},
             "ret": up["returning"].fillna(False),
             "team_spread": up["team_spread"], "total_line": up["total_line"], "dist_key": market, "kind": "skill",
+            "mu2": up["mu_receptions"],
         })
         df["_detail"] = up.to_dict("records")
         return df
@@ -371,11 +372,14 @@ def _probabilities(df: pd.DataFrame, dist: dict, market: str) -> pd.DataFrame:
     for key, idx in df.groupby("dist_key").groups.items():
         spec = dist.get(key) or dist[fallback.get(key, key)]  # older dist_specs.json lacks the QB entries
         isc = key in COUNT_KEYS
-        df.loc[idx, "fair"] = [pm.fair_line(spec, m, isc) for m in df.loc[idx, "mu"]]
+        m2 = df.loc[idx, "mu2"] if "mu2" in df else pd.Series(np.nan, index=idx)
+        df.loc[idx, "fair"] = [pm.fair_line(spec, m, isc, None if pd.isna(r) else r)
+                               for m, r in zip(df.loc[idx, "mu"], m2)]
         h = df.loc[idx, "line"].notna()
         hi = h[h].index
         if len(hi):
-            df.loc[hi, "p_over"] = pm.p_over(spec, df.loc[hi, "mu"], df.loc[hi, "line"])
+            df.loc[hi, "p_over"] = pm.p_over(spec, df.loc[hi, "mu"], df.loc[hi, "line"],
+                                             m2.loc[hi] if "mu2" in df else None)
     has = df["line"].notna()
     df["p_under"] = 1 - df["p_over"]
     df["edge_over"] = df["p_over"] - df["book_p_over"]
@@ -457,7 +461,8 @@ def _player_window(R: dict, market: str, r: dict):
     _game_log(R, r, market)
 
     st.markdown("**Probability**")
-    x, p = pm.distribution(spec, float(r["mu"]), isc)
+    m2 = r.get("mu2")
+    x, p = pm.distribution(spec, float(r["mu"]), isc, m2=None if m2 is None or pd.isna(m2) else float(m2))
     line = r["line"] if pd.notna(r["line"]) else r["fair"]
     ch = pd.DataFrame({"x": x, "p": p, "side": np.where(x + (0 if isc else 2.5) > line, "Over", "Under")})
     bars = alt.Chart(ch).mark_bar().encode(

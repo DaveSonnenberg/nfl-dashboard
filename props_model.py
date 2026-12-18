@@ -887,10 +887,22 @@ def fit_coefs(df: pd.DataFrame, market: str, y: str) -> list[float]:
 # ==========================================================================
 # distributions
 # ==========================================================================
-def p_over(spec: dict, m, L):
+ZIG2_YDS_PER_REC = 11.0   # fallback when no receptions projection is passed (zig2)
+
+
+def p_over(spec: dict, m, L, m2=None):
+    """P(stat > L) at projection m. zig2 (receiving yards) also uses m2 = projected receptions: the chance of a
+    zero-yard game depends on expected catches, not only on the yards projection."""
     z = spec["z"]; m = np.asarray(m, float); L = np.asarray(L, float)
     m = np.maximum(m, 0.05)
     t = spec["type"]
+    if t == "zig2":
+        r = np.asarray(m / ZIG2_YDS_PER_REC if m2 is None else m2, float)
+        r = np.maximum(np.where(np.isfinite(r), r, m / ZIG2_YDS_PER_REC), 0.01)
+        a, b, c, k0, k1 = z
+        pi = 1 / (1 + np.exp(-(a + b * np.log(m) + c * np.log(r))))
+        k = np.exp(k0 + k1 * np.log(m)); mean = m / (1 - pi)
+        return np.where(L < 0, 1.0, (1 - pi) * stats.gamma.sf(np.maximum(L, 0), k, scale=mean / k))
     if t == "nb":
         th = np.exp(z[0] + z[1] * np.log(m)); return stats.nbinom.sf(np.floor(L), th, th / (th + m))
     if t == "dnorm":
@@ -902,7 +914,7 @@ def p_over(spec: dict, m, L):
     return np.where(L < 0, 1.0, (1 - pi) * stats.gamma.sf(np.maximum(L, 0), k, scale=mean / k))
 
 
-def fair_line(spec: dict, m: float, count: bool) -> float:
+def fair_line(spec: dict, m: float, count: bool, m2=None) -> float:
     """Line (x.5) closest to a 50/50 split."""
     if not np.isfinite(m) or m <= 0:
         return np.nan
@@ -910,11 +922,11 @@ def fair_line(spec: dict, m: float, count: bool) -> float:
         grid = np.arange(-0.5, max(m * 3, 6) + 1, 1.0)
     else:
         grid = np.arange(-0.5, max(m * 3, 30) + 1, 1.0)
-    p = p_over(spec, np.full(len(grid), m), grid)
+    p = p_over(spec, np.full(len(grid), m), grid, None if m2 is None else np.full(len(grid), m2))
     return float(grid[np.argmin(np.abs(p - 0.5))])
 
 
-def distribution(spec: dict, m: float, count: bool, hi: float | None = None):
+def distribution(spec: dict, m: float, count: bool, hi: float | None = None, m2=None):
     """(x, probability) for charting: pmf for counts, density-ish 5-yd bins for yards."""
     hi = hi or max(m * 2.6, 10)
     if count:
@@ -923,7 +935,7 @@ def distribution(spec: dict, m: float, count: bool, hi: float | None = None):
         sf_next = p_over(spec, np.full(len(x), m), x + 0.5)
         return x, sf_prev - sf_next
     edges = np.arange(0, hi + 5, 5.0)
-    sf = p_over(spec, np.full(len(edges), m), edges)
+    sf = p_over(spec, np.full(len(edges), m), edges, None if m2 is None else np.full(len(edges), m2))
     return edges[:-1], sf[:-1] - sf[1:]
 
 
