@@ -561,7 +561,7 @@ def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
         log = pd.DataFrame({"Wk": h["week"], "Opp": h["opp"], "Role": h["role"], "Snap %": h["offense_pct"],
                             "Tgt": h["targets"], "Rec": h["receptions"], "Rec yds": h["receiving_yards"],
                             "Car": h["carries"], "Rush yds": h["rushing_yards"]})
-        out_pos = ["WR", "TE", "RB"] if market in REC_MARKETS else ["QB", "WR", "TE", "RB", "OL"]
+        out_pos = ["QB", "WR", "TE", "RB"] if market in REC_MARKETS else ["QB", "WR", "TE", "RB", "OL"]
     out_label = OUT_COL
     if len(log):
         rw = pd.concat([pm.result_weather(R["games"], t, g) for t, g in h.groupby("team")["game_id"]]) if len(h) else None
