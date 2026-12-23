@@ -188,7 +188,8 @@ def render(season: int, include_post: bool, weeks: tuple[int, int], nxt: pd.Data
                                         lambda x: f"{x:.0%}" if pd.notna(x) else "—"), "not charted"),
                 "Opp pass D": g["pass_d"], "Opp blitz": g["blitz"],
             })
-            over = g["official_yds"] > line
+            log = log.iloc[::-1].reset_index(drop=True)   # newest first
+            over = (g["official_yds"] > line).iloc[::-1].to_numpy()
             st.dataframe(
                 log.style.apply(lambda _: np.where(over, "background-color: rgba(34,197,94,.25)", ""),
                                 subset=["Official"]).format({"Spread": "{:+.1f}"}, na_rep="—"),
@@ -240,7 +241,7 @@ def render(season: int, include_post: bool, weeks: tuple[int, int], nxt: pd.Data
             "Rush yds ex-kneel": dg["rush_yds"], "His norm (yds)": dg["exp_rush_yds"],
             "Diff": dg["rush_yds"] - dg["exp_rush_yds"], "Official": dg["official_yds"],
             "Norm based on G": dg["norm_games"],
-        })
+        }).iloc[::-1]   # newest first
         st.dataframe(
             _centered(dlog.style.format({"His norm (des)": F1, "Expected scr": F1,
                                          "His norm (yds)": F1, "Diff": "{:+.1f}",

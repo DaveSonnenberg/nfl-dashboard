@@ -538,7 +538,7 @@ def team_roles_table(team: str) -> pd.DataFrame:
                 for _, r in p.sort_values(share, ascending=False).iterrows())
         row["Wk"] = f"{int(wk)} (next)" if up else str(int(wk))
         rows.append(row)
-    out = pd.DataFrame(rows)
+    out = pd.DataFrame(rows[::-1])   # newest (and next) first
     return out.reindex(columns=["Wk", "Opp"] + ROLE_COLS) if len(out) else out
 
 
@@ -585,7 +585,7 @@ def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
     if len(log):
         num = [c for c in log.columns if c not in ("Wk", "Opp", "Role", "Snap %", "Result", "Weather", out_label)]
         avg = pd.DataFrame([{"Wk": "Avg", "Opp": "", **{c: log[c].mean() for c in num}}])
-        out = pd.concat([log.sort_values("Wk").astype({"Wk": str}), avg], ignore_index=True)
+        out = pd.concat([log.sort_values("Wk", ascending=False).astype({"Wk": str}), avg], ignore_index=True)
         fmt = {c: "{:.0f}" for c in num}
         fmt.update({"Snap %": "{:.0%}"})
         st.dataframe(out.style.format(fmt, na_rep="—").format({c: "{:.1f}" for c in num}, subset=pd.IndexSlice[out.index[-1:], num]),

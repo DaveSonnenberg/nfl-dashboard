@@ -43,7 +43,7 @@ def rushing(season: int, defteam: str, weeks=None) -> tuple[pd.DataFrame, dict]:
     log = pd.DataFrame(rows)
     if log.empty:
         return log, {}
-    log = log.sort_values("Wk")
+    log = log.sort_values("Wk", ascending=False)   # newest first
     summ = {"games": len(log), "Car": log["Car"].mean(), "Yds": log["Yds"].mean(),
             "YPC": log["Yds"].sum() / max(log["Car"].sum(), 1), "QB yds": log["QB yds"].mean()}
     return log, summ
@@ -66,7 +66,7 @@ def qb_rushing(season: int, defteam: str, weeks=None) -> tuple[pd.DataFrame, dic
     log = pd.DataFrame(rows)
     if log.empty:
         return log, {}
-    log = log.sort_values("Wk")
+    log = log.sort_values("Wk", ascending=False)   # newest first
     summ = {"games": len(log), "Car": log["QB car"].mean(), "Yds": log["QB yds"].mean(),
             "YPC": log["QB yds"].sum() / max(log["QB car"].sum(), 1), "TD": log["Rush TD"].mean()}
     return log, summ
@@ -91,7 +91,7 @@ def passing(season: int, defteam: str, weeks=None) -> tuple[pd.DataFrame, dict]:
     log = pd.DataFrame(rows)
     if log.empty:
         return log, {}
-    log = log.sort_values("Wk")
+    log = log.sort_values("Wk", ascending=False)   # newest first
     summ = {"games": len(log), "Att": log["Att"].mean(), "Yds": log["Yds"].mean(),
             "YPA": log["Yds"].sum() / max(log["Att"].sum(), 1), "Sacks": log["Sacks"].mean()}
     return log, summ
@@ -110,7 +110,7 @@ def receiving(history: pd.DataFrame, season: int, defteam: str, stat: str) -> pd
             row[role] = "; ".join(f"{x.name} {int(x.receptions)}/{int(x.targets)}, {int(x.receiving_yards)}"
                                   for x in r.itertuples()) or "—"
         out.append(row)
-    return pd.DataFrame(out).sort_values("Wk") if out else pd.DataFrame()
+    return pd.DataFrame(out).sort_values("Wk", ascending=False) if out else pd.DataFrame()
 
 
 def role_shares(history: pd.DataFrame, season: int, defteam: str | None = None) -> pd.Series:
