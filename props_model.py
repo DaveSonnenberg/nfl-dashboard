@@ -173,7 +173,7 @@ def load_raw(seasons: list[int], current: int | None = None) -> dict:
             inj = None
         try:  # weekly rosters: reserve lists (IR, PUP, NFI, suspended), cut, retired
             rost = nfl.load_rosters_weekly([current]).select(
-                ["season", "week", "team", "gsis_id", "status", "status_description_abbr"]).to_pandas()
+                ["season", "week", "team", "gsis_id", "position", "status", "status_description_abbr"]).to_pandas()
         except Exception:
             rost = None
     try:  # OverTheCap contract positions (separates edge rushers from off-ball LBs) for personnel.py
@@ -676,6 +676,24 @@ def _qb_features(raw: dict, G: pd.DataFrame, T: pd.DataFrame) -> pd.DataFrame:
     # upcoming starter missing in schedule -> last game's starter
     last = (Q[Q["played"]].sort_values(["season", "week"]).groupby("team")["qb_id"].last())
     Q["qb_id"] = Q["qb_id"].fillna(Q["team"].map(last))
+    # starting QB you've ruled out -> the team's backup starts (most career attempts among its active QBs)
+    out_ids = set(raw.get("manual_out", ()))
+    swap = (~Q["played"]) & Q["qb_id"].isin(out_ids)
+    raw["qb_out"] = pd.DataFrame(columns=["player_id", "team"])
+    if swap.any():
+        att = qb_all.groupby("player_id")["attempts"].sum()
+        rost = raw.get("rost")
+        cur_r = (rost[rost["season"] == rost["season"].max()].sort_values("week").drop_duplicates("gsis_id", keep="last")
+                 if rost is not None and len(rost) and "position" in rost else pd.DataFrame())
+        def backup(team):
+            if cur_r.empty:
+                return np.nan
+            c = cur_r[(cur_r["team"] == team) & (cur_r["position"] == "QB") & (cur_r["status"] == "ACT")
+                      & ~cur_r["gsis_id"].isin(out_ids)]["gsis_id"]
+            return max(c, key=lambda i: att.get(i, 0)) if len(c) else np.nan
+        raw["qb_out"] = pd.DataFrame({"player_id": Q.loc[swap, "qb_id"].to_numpy(), "team": Q.loc[swap, "team"].to_numpy()})
+        Q.loc[swap, "qb_id"] = [backup(t) for t in Q.loc[swap, "team"]]
+        Q = Q[Q["qb_id"].notna()]
     Q = Q.merge(qb_all[["player_id", "game_id", "attempts", "passing_yards"]].rename(columns={"player_id": "qb_id"}),
                 on=["qb_id", "game_id"], how="left")
     Q[["attempts", "passing_yards"]] = Q[["attempts", "passing_yards"]].fillna(0)
@@ -836,6 +854,9 @@ REC_DEF_B = 0.36
 # gap = log(team's summed receiver rec-yds projection / QB pass-yds projection); QB mu x exp(B * (gap - C)).
 # Out of sample: pass-yds Brier 0.2547 -> 0.2543, QB bets at 5%+ edge -22.3 -> -11.4 units ($1 flat).
 # Adjusting receivers the other way was tested and dropped (cut the profitable rec-yds unders).
+# backup QB's 3rd+ start for the team this season (not the season's primary starter): his receivers ran above
+# projection (fit 2023-25; beat DK-line Brier in 2024-26 by more than the same factor on primary-QB games)
+BACKUP_QB_REC = {"rec_yards": 1.05, "receptions": 1.018}
 QB_GAP_B = 0.556
 QB_GAP_C = 0.013
 
@@ -949,7 +970,8 @@ def build(seasons: list[int], include_upcoming: bool, manual_out: tuple = (), ra
     T = _team_context(G)
     P = _player_features(u, T)
     Q = _qb_features(raw, G, T)
-    return {"players": P, "qbs": Q, "games": G, "T": T, "excluded": raw.get("excluded", pd.DataFrame())}
+    return {"players": P, "qbs": Q, "games": G, "T": T, "excluded": raw.get("excluded", pd.DataFrame()),
+            "qb_out": raw.get("qb_out", pd.DataFrame())}
 
 
 def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None) -> dict:
@@ -979,6 +1001,19 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
     rec_sum = up.groupby("team")["mu_rec_yards"].sum()
     uq["rec_qb_gap"] = np.log(uq["team"].map(rec_sum) / uq["mu_pass_yards"])
     uq["mu_pass_yards"] *= np.exp(QB_GAP_B * (uq["rec_qb_gap"] - QB_GAP_C)).fillna(1.0)
+    # a backup QB's 3rd+ start for the team this season: receivers ran above projection (BACKUP_QB_REC)
+    qp = Q[Q["played"] & (Q["season"] == Q["season"].max())]
+    starts = qp.groupby(["team", "qb_id"]).size()
+    primary = qp.groupby("team")["qb_id"].agg(lambda x: x.value_counts().index[0] if len(x) >= 3 else None)
+    prev = Q[Q["played"] & (Q["season"] == Q["season"].max() - 1)].groupby("team")["qb_id"].agg(
+        lambda x: x.value_counts().index[0])
+    prim = primary.reindex(uq["team"]).fillna(prev.reindex(uq["team"])).to_numpy()
+    uq["settled_backup"] = [(q_ != p_) and starts.get((t, q_), 0) >= 2 and p_ is not None and not pd.isna(p_)
+                            for t, q_, p_ in zip(uq["team"], uq["qb_id"], prim)]
+    sb = up["team"].isin(uq.loc[uq["settled_backup"], "team"]).to_numpy()
+    for mk in ["receptions", "rec_yards"]:
+        up["mu_" + mk] *= np.where(sb, BACKUP_QB_REC[mk], 1.0)
+    up["settled_backup_qb"] = sb
     uq["mu_carries"] = apply(uq, "qb_carries", coefs["qb_carries"]) if "qb_carries" in coefs else uq["E_qcar"]
     uq["mu_rush_yards"] = (apply(uq, "qb_rush_yards", coefs["qb_rush_yards"]) if "qb_rush_yards" in coefs
                            else uq["E_qcar"] * uq["est_qypc"])
@@ -994,6 +1029,12 @@ def project(seasons: list[int], manual_out: tuple = (), raw: dict | None = None)
         ex = ex[(ex["tshare"] >= 0.12) | (ex["cshare"] >= 0.25)]
     else:
         ex = pd.DataFrame(columns=["player_id", "name", "position", "inj_status", "team", "tshare", "cshare"])
+    qo = B.get("qb_out", pd.DataFrame())
+    if len(qo):   # QBs you ruled out show with the other outs
+        nm = Q.drop_duplicates("qb_id", keep="last").set_index("qb_id")["name"]
+        pn = raw["players"].drop_duplicates("gsis_id").set_index("gsis_id")["display_name"]
+        ex = pd.concat([ex, qo.assign(name=qo["player_id"].map(nm).fillna(qo["player_id"].map(pn)), position="QB",
+                                      inj_status="Out (you)")], ignore_index=True)
     cur = P["season"].max()
     # QB rushing allowed per game by each defense this season (starters)
     qh = Q[Q["played"] & (Q["season"] == cur)]

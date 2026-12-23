@@ -212,7 +212,8 @@ def _out_options(season: int) -> pd.DataFrame:
     R = _projections(season, ())
     p = R["players"]
     p = p[(p["E_tgt"] >= 1.5) | (p["E_car0"] >= 3)]
-    p = pd.concat([p, R["out"].assign(pos=R["out"]["position"])], ignore_index=True)
+    q = R["qbs"][["qb_id", "name", "team"]].rename(columns={"qb_id": "player_id"}).assign(pos="QB")
+    p = pd.concat([p, q, R["out"].assign(pos=R["out"]["position"])], ignore_index=True)
     p = p.drop_duplicates("player_id").sort_values(["team", "name"])
     return p[["player_id", "name", "team", "pos"]]
 
@@ -606,7 +607,8 @@ def render():
                          for n, t, s_ in zip(auto["name"], auto["team"], auto["inj_status"])) or "none posted yet"
     picked = c_out.multiselect(
         "Ruled out", options=list(label), format_func=label.get, key="pm_out", placeholder="Add players…",
-        help="Removes the player and shifts his usage to teammates; roles re-rank. Only mark players who are "
+        help="Removes the player and shifts his usage to teammates; roles re-rank. A starting QB you mark out is "
+             "replaced by the team's backup. Only mark players who are "
              f"ruled out — questionable players stay in. Applied automatically (official Out, and IR/reserve from "
              f"NFL rosters, which can lag a day or two): {official}.")
     R = _projections(season, tuple(sorted(picked)))
