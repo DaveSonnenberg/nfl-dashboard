@@ -233,6 +233,10 @@ def _ordinal(n) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+TEAM_ROLE_ORDER = {"rec": ["WR1", "WR2", "WR3", "WR4", "TE1", "TE2", "RB1", "RB2"],
+                   "rush": ["RB1", "RB2", "QB"]}
+
+
 def _drole(role: str) -> str:
     return "RB" if str(role).startswith("RB") else str(role)
 
@@ -718,6 +722,11 @@ def render():
     # biggest projection-vs-line gaps first (either direction), then players without a line by projection
     df["_gap"] = (df["mu"] / df["line"] - 1).abs()
     df = df.sort_values(["_gap", "mu"], ascending=[False, False], na_position="last").reset_index(drop=True)
+    order = TEAM_ROLE_ORDER.get("rush" if market in ("carries", "rush_yards") else "rec" if market in REC_MARKETS else "")
+    if teams and order:   # team filter: teams A-Z, each in depth-chart order (receiving WR-TE-RB, rushing RB-QB)
+        rank = df["Pos"].map({r: i for i, r in enumerate(order)}).fillna(len(order))
+        df = (df.assign(_rk=rank).sort_values(["team", "_rk", "mu"], ascending=[True, True, False], kind="stable")
+              .drop(columns="_rk").reset_index(drop=True))
 
     show = pd.DataFrame({
         "Player": df["Player"], "Pos": df["Pos"], "Game": df["Game"],
