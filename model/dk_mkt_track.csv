@@ -2099,3 +2099,47 @@ season,week,game_id,market,player_raw,line,mkt,gap,n_books,over,under,side,actua
 2026,15,2026_15_SEA_PHI,rush_yards,Saquon Barkley,46.5,44.5,2.0,7,-109.0,-115.0,under,37.0,under,0.8695652173913042
 2026,15,2026_15_SF_LAC,pass_yards,Justin Herbert,226.5,224.5,2.0,7,-111.0,-113.0,under,291.0,over,-1.0
 2026,15,2026_15_SF_LAC,receptions,Keaton Mitchell,0.5,1.5,-1.0,3,-189.0,147.0,over,1.0,over,0.5291005291005291
+2026,16,2026_16_BUF_DEN,pass_yards,Bo Nix,235.5,240.5,-5.0,7,-111.0,-113.0,over,311.0,over,0.900900900900901
+2026,16,2026_16_BUF_DEN,rush_yards,James Cook,95.5,92.5,3.0,7,-112.0,-112.0,under,56.0,under,0.8928571428571428
+2026,16,2026_16_CAR_PIT,pass_yards,Bryce Young,236.5,232.5,4.0,7,-112.0,-112.0,under,172.0,under,0.8928571428571428
+2026,16,2026_16_CAR_PIT,pass_yards,Will Howard,177.5,179.5,-2.0,7,-112.0,-112.0,over,116.0,under,-1.0
+2026,16,2026_16_CIN_IND,rec_yards,Ja'Marr Chase,98.5,96.5,2.0,7,-110.0,-114.0,under,30.0,under,0.8771929824561404
+2026,16,2026_16_CIN_IND,rec_yards,Laquon Treadwell,27.5,29.5,-2.0,7,-114.0,-110.0,over,33.0,over,0.8771929824561404
+2026,16,2026_16_CLE_BAL,rec_yards,Harold Fannin Jr.,56.5,54.5,2.0,7,-114.0,-110.0,under,59.0,over,-1.0
+2026,16,2026_16_CLE_BAL,rec_yards,Ja'Kobi Lane,41.5,40.0,1.5,6,-114.0,-110.0,under,78.0,over,-1.0
+2026,16,2026_16_GB_CHI,rec_yards,Bo Melton,0.5,2.5,-2.0,5,-110.0,-114.0,over,0.0,under,-1.0
+2026,16,2026_16_GB_CHI,rec_yards,Matthew Golden,76.5,74.0,2.5,8,-114.0,-110.0,under,65.0,under,0.9090909090909092
+2026,16,2026_16_GB_CHI,receptions,Sam Roush,0.5,1.5,-1.0,5,-241.0,186.0,over,2.0,over,0.41493775933609967
+2026,16,2026_16_HOU_PHI,rec_yards,Marvin Harrison Jr.,37.5,35.5,2.0,6,-110.0,-114.0,under,66.0,over,-1.0
+2026,16,2026_16_HOU_PHI,receptions,DeVonta Smith,5.5,4.5,1.0,6,117.0,-150.0,under,3.0,under,0.6666666666666665
+2026,16,2026_16_HOU_PHI,receptions,Marvin Harrison Jr.,3.5,2.5,1.0,5,122.0,-156.0,under,6.0,over,-1.0
+2026,16,2026_16_HOU_PHI,receptions,Tank Bigsby,2.5,1.5,1.0,5,143.0,-184.0,under,2.0,under,0.5434782608695652
+2026,16,2026_16_JAX_DAL,pass_yards,Dak Prescott,270.5,268.0,2.5,8,-111.0,-113.0,under,287.0,over,-1.0
+2026,16,2026_16_JAX_DAL,rec_yards,CeeDee Lamb,91.5,88.5,3.0,7,-110.0,-114.0,under,72.0,under,0.8771929824561404
+2026,16,2026_16_JAX_DAL,rec_yards,George Pickens,76.5,73.5,3.0,7,-110.0,-114.0,under,93.0,over,-1.0
+2026,16,2026_16_JAX_DAL,rec_yards,Parker Washington,82.5,80.5,2.0,7,-113.0,-111.0,under,4.0,under,0.900900900900901
+2026,16,2026_16_LAC_MIA,pass_yards,Justin Herbert,224.5,222.5,2.0,8,-114.0,-111.0,under,213.0,under,0.900900900900901
+2026,16,2026_16_LA_SEA,rec_yards,Cooper Kupp,20.5,22.5,-2.0,7,-113.0,-111.0,over,12.0,under,-1.0
+2026,16,2026_16_LA_SEA,rec_yards,Tory Horton,0.5,3.5,-3.0,7,-109.0,-115.0,over,,,
+2026,16,2026_16_NE_NYJ,pass_yards,Geno Smith,213.5,212.0,1.5,8,-111.0,-113.0,under,35.0,under,0.8849557522123894
+2026,16,2026_16_NE_NYJ,pass_yards,Tommy DeVito,195.5,192.5,3.0,7,-112.0,-112.0,under,49.0,under,0.8928571428571428
+2026,16,2026_16_NE_NYJ,rec_yards,Kenyon Sadiq,22.5,20.5,2.0,6,-109.0,-115.0,under,30.0,over,-1.0
+2026,16,2026_16_NE_NYJ,rec_yards,Omar Cooper Jr.,28.5,27.0,1.5,6,-109.0,-115.0,under,62.0,over,-1.0
+2026,16,2026_16_NYG_DET,receptions,Amon-Ra St. Brown,5.5,6.5,-1.0,6,-154.0,120.0,over,5.0,under,-1.0
+2026,16,2026_16_SF_KC,pass_yards,Patrick Mahomes,246.5,243.5,3.0,8,-113.0,-111.0,under,196.0,under,0.900900900900901
+2026,16,2026_16_SF_KC,rush_yards,Kaelon Black,26.5,28.5,-2.0,7,-111.0,-113.0,over,10.0,under,-1.0
+2026,16,2026_16_TB_ATL,pass_yards,Baker Mayfield,208.5,210.0,-1.5,8,-112.0,-112.0,over,212.0,over,0.8928571428571428
+2026,16,2026_16_TB_ATL,pass_yards,Daniel Jones,196.5,198.5,-2.0,7,-111.0,-113.0,over,196.0,under,-1.0
+2026,16,2026_16_TB_ATL,receptions,Jahan Dotson,2.5,3.5,-1.0,5,-169.0,132.0,over,5.0,over,0.5917159763313609
+2026,16,2026_16_TB_ATL,receptions,Sean Tucker,1.5,1.0,0.5,4,184.0,-238.0,under,3.0,over,-1.0
+2026,16,2026_16_TEN_LV,pass_yards,Cam Ward,241.5,237.5,4.0,7,-112.0,-112.0,under,225.0,under,0.8928571428571428
+2026,16,2026_16_TEN_LV,rec_yards,Ashton Jeanty,36.5,34.5,2.0,7,-110.0,-114.0,under,56.0,over,-1.0
+2026,16,2026_16_TEN_LV,rec_yards,Elic Ayomanor,56.5,54.5,2.0,7,-111.0,-113.0,under,42.0,under,0.8849557522123894
+2026,16,2026_16_TEN_LV,receptions,Tony Pollard,2.5,3.5,-1.0,5,-172.0,134.0,over,5.0,over,0.5813953488372094
+2026,16,2026_16_TEN_LV,rush_yards,Tony Pollard,95.5,91.5,4.0,7,-110.0,-114.0,under,51.0,under,0.8771929824561404
+2026,16,2026_16_WAS_MIN,carries,Jacory Croskey-Merritt,12.5,13.5,-1.0,4,-135.0,106.0,over,23.0,over,0.7407407407407407
+2026,16,2026_16_WAS_MIN,pass_yards,Jayden Daniels,182.5,184.5,-2.0,7,-113.0,-111.0,over,218.0,over,0.8849557522123894
+2026,16,2026_16_WAS_MIN,rec_yards,Jordan Addison,51.5,49.5,2.0,7,-111.0,-113.0,under,24.0,under,0.8849557522123894
+2026,16,2026_16_WAS_MIN,rec_yards,Stefon Diggs,45.5,41.5,4.0,7,-109.0,-115.0,under,7.0,under,0.8695652173913042
+2026,16,2026_16_WAS_MIN,receptions,Stefon Diggs,4.5,3.5,1.0,6,114.0,-146.0,under,1.0,under,0.6849315068493151
+2026,16,2026_16_WAS_MIN,rush_yards,Jacory Croskey-Merritt,46.5,48.5,-2.0,7,-112.0,-112.0,over,128.0,over,0.8928571428571428

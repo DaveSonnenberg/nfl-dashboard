@@ -624,6 +624,26 @@ heavy_box_rb_under,2026,15,2026_15_MIA_GB,Josh Jacobs,GB,MIA,0.093,69.5,-113.0,-
 heavy_box_rb_under,2026,15,2026_15_NO_TB,Audric Estime,NO,TB,0.165,22.5,-110.0,-114.0,under,57,over,-1.0
 heavy_box_rb_under,2026,15,2026_15_NO_TB,Travis Etienne Jr.,NO,TB,0.165,45.5,-114.0,-110.0,under,46,over,-1.0
 heavy_box_rb_under,2026,15,2026_15_NYJ_ARI,Tyler Allgeier,ARI,NYJ,0.121,53.5,-113.0,-111.0,under,48,under,0.900900900900901
+heavy_box_rb_under,2026,16,2026_16_CAR_PIT,Chuba Hubbard,CAR,PIT,0.058,80.5,-114.0,-110.0,under,124,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_CAR_PIT,Jonathon Brooks,CAR,PIT,0.058,18.5,-112.0,-112.0,under,25,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_CIN_IND,Samaje Perine,CIN,IND,0.077,58.5,-111.0,-113.0,under,137,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_CIN_IND,Tahj Brooks,CIN,IND,0.077,14.5,-117.0,-107.0,under,19,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_CLE_BAL,Derrick Henry,BAL,CLE,0.079,60.5,-110.0,-114.0,under,24,under,0.8771929824561404
+heavy_box_rb_under,2026,16,2026_16_CLE_BAL,Justice Hill,BAL,CLE,0.079,25.5,-114.0,-110.0,under,102,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_GB_CHI,Chris Brooks,GB,CHI,0.093,6.5,-109.0,-115.0,under,0,under,0.8695652173913042
+heavy_box_rb_under,2026,16,2026_16_GB_CHI,Josh Jacobs,GB,CHI,0.093,58.5,-109.0,-115.0,under,29,under,0.8695652173913042
+heavy_box_rb_under,2026,16,2026_16_HOU_PHI,AJ Dillon,PHI,HOU,0.105,14.5,-113.0,-111.0,under,44,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_HOU_PHI,Tank Bigsby,PHI,HOU,0.105,56.5,-110.0,-114.0,under,69,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_JAX_DAL,Javonte Williams,DAL,JAX,0.123,54.5,-109.0,-115.0,under,42,under,0.8695652173913042
+heavy_box_rb_under,2026,16,2026_16_LAC_MIA,Omarion Hampton,LAC,MIA,0.08,75.5,-115.0,-109.0,under,73,under,0.9174311926605505
+heavy_box_rb_under,2026,16,2026_16_NE_NYJ,Corey Kiner,NE,NYJ,0.099,21.5,-109.0,-115.0,under,24,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_NE_NYJ,Rhamondre Stevenson,NE,NYJ,0.099,66.5,-114.0,-110.0,under,25,under,0.9090909090909092
+heavy_box_rb_under,2026,16,2026_16_NYG_DET,Cam Skattebo,NYG,DET,0.335,44.5,-111.0,-113.0,under,16,under,0.8849557522123894
+heavy_box_rb_under,2026,16,2026_16_NYG_DET,Jahmyr Gibbs,DET,NYG,0.111,105.5,-114.0,-110.0,under,94,under,0.9090909090909092
+heavy_box_rb_under,2026,16,2026_16_NYG_DET,Sione Vaki,DET,NYG,0.111,16.5,-112.0,-112.0,under,10,under,0.8928571428571428
+heavy_box_rb_under,2026,16,2026_16_NYG_DET,Tyrone Tracy Jr.,NYG,DET,0.335,23.5,-110.0,-114.0,under,34,over,-1.0
+heavy_box_rb_under,2026,16,2026_16_TB_ATL,Brian Robinson Jr.,ATL,TB,0.156,64.5,-114.0,-110.0,under,29,under,0.9090909090909092
+heavy_box_rb_under,2026,16,2026_16_TB_ATL,Khalil Herbert,ATL,TB,0.156,8.5,-112.0,-112.0,under,0,under,0.8928571428571428
 heavy_box_wr_over,2025,1,2025_01_ARI_NO,Marvin Harrison Jr.,ARI,NO,0.153,60.5,-110.0,-114.0,over,71,over,0.9090909090909092
 heavy_box_wr_over,2025,1,2025_01_ARI_NO,Michael Wilson,ARI,NO,0.153,24.5,-114.0,-110.0,over,5,under,-1.0
 heavy_box_wr_over,2025,1,2025_01_ARI_NO,Zay Jones,ARI,NO,0.153,12.5,-112.0,-112.0,over,4,under,-1.0
@@ -1667,3 +1687,34 @@ heavy_box_wr_over,2026,15,2026_15_NO_TB,Jordyn Tyson,NO,TB,0.165,34.5,-112.0,-11
 heavy_box_wr_over,2026,15,2026_15_NYJ_ARI,Harrison Wallace III,ARI,NYJ,0.121,47.5,-110.0,-114.0,over,84,over,0.9090909090909092
 heavy_box_wr_over,2026,15,2026_15_NYJ_ARI,Reggie Virgil,ARI,NYJ,0.121,21.5,-109.0,-115.0,over,79,over,0.9174311926605505
 heavy_box_wr_over,2026,15,2026_15_NYJ_ARI,Simi Fehoko,ARI,NYJ,0.121,20.5,-113.0,-111.0,over,22,over,0.8849557522123894
+heavy_box_wr_over,2026,16,2026_16_CAR_PIT,Jalen Coker,CAR,PIT,0.058,40.5,-111.0,-114.0,over,38,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_CAR_PIT,Tetairoa McMillan,CAR,PIT,0.058,67.5,-110.0,-114.0,over,117,over,0.9090909090909092
+heavy_box_wr_over,2026,16,2026_16_CIN_IND,Dohnte Meyers,CIN,IND,0.077,7.5,-111.0,-113.0,over,2,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_CIN_IND,Ja'Marr Chase,CIN,IND,0.077,98.5,-110.0,-114.0,over,30,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_CIN_IND,Tee Higgins,CIN,IND,0.077,73.5,-113.0,-111.0,over,3,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_CLE_BAL,Elijah Sarratt,BAL,CLE,0.079,9.5,-118.0,-107.0,over,16,over,0.847457627118644
+heavy_box_wr_over,2026,16,2026_16_CLE_BAL,Ja'Kobi Lane,BAL,CLE,0.079,41.5,-114.0,-110.0,over,78,over,0.8771929824561404
+heavy_box_wr_over,2026,16,2026_16_CLE_BAL,Zay Flowers,BAL,CLE,0.079,69.5,-114.0,-110.0,over,59,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_GB_CHI,Bo Melton,GB,CHI,0.093,0.5,-110.0,-114.0,over,0,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_GB_CHI,Christian Watson,GB,CHI,0.093,74.5,-110.0,-114.0,over,57,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_GB_CHI,Matthew Golden,GB,CHI,0.093,76.5,-114.0,-110.0,over,65,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_GB_CHI,Savion Williams,GB,CHI,0.093,35.5,-112.0,-112.0,over,105,over,0.8928571428571428
+heavy_box_wr_over,2026,16,2026_16_HOU_PHI,DeVonta Smith,PHI,HOU,0.105,55.5,-114.0,-110.0,over,44,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_HOU_PHI,Elijah Moore,PHI,HOU,0.105,8.5,-110.0,-114.0,over,0,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_HOU_PHI,Makai Lemon,PHI,HOU,0.105,29.5,-110.0,-114.0,over,34,over,0.9090909090909092
+heavy_box_wr_over,2026,16,2026_16_JAX_DAL,CeeDee Lamb,DAL,JAX,0.123,91.5,-110.0,-114.0,over,72,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_JAX_DAL,George Pickens,DAL,JAX,0.123,76.5,-110.0,-114.0,over,93,over,0.9090909090909092
+heavy_box_wr_over,2026,16,2026_16_JAX_DAL,KaVontae Turpin,DAL,JAX,0.123,4.5,-114.0,-110.0,over,8,over,0.8771929824561404
+heavy_box_wr_over,2026,16,2026_16_JAX_DAL,Ryan Flournoy,DAL,JAX,0.123,29.5,-115.0,-109.0,over,0,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_LAC_MIA,Ladd McConkey,LAC,MIA,0.08,61.5,-114.0,-111.0,over,52,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_LAC_MIA,Quentin Johnston,LAC,MIA,0.08,46.5,-114.0,-110.0,over,34,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_NE_NYJ,DeMario Douglas,NE,NYJ,0.099,24.5,-112.0,-112.0,over,3,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_NE_NYJ,Romeo Doubs,NE,NYJ,0.099,27.5,-109.0,-115.0,over,7,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_NYG_DET,Amon-Ra St. Brown,DET,NYG,0.111,67.5,-112.0,-112.0,over,104,over,0.8928571428571428
+heavy_box_wr_over,2026,16,2026_16_NYG_DET,Jalin Hyatt,NYG,DET,0.335,3.5,-110.0,-114.0,over,45,over,0.9090909090909092
+heavy_box_wr_over,2026,16,2026_16_NYG_DET,Jameson Williams,DET,NYG,0.111,64.5,-113.0,-111.0,over,94,over,0.8849557522123894
+heavy_box_wr_over,2026,16,2026_16_NYG_DET,Malachi Fields,NYG,DET,0.335,36.5,-114.0,-110.0,over,9,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_NYG_DET,Malik Nabers,NYG,DET,0.335,75.5,-110.0,-114.0,over,34,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_TB_ATL,Chris Blair,ATL,TB,0.156,17.5,-113.0,-111.0,over,10,under,-1.0
+heavy_box_wr_over,2026,16,2026_16_TB_ATL,Jahan Dotson,ATL,TB,0.156,39.5,-114.0,-110.0,over,77,over,0.8771929824561404
+heavy_box_wr_over,2026,16,2026_16_TB_ATL,Zachariah Branch,ATL,TB,0.156,31.5,-115.0,-110.0,over,39,over,0.8695652173913042
