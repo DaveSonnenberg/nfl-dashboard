@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 import box
+import def_stats as ds
 import odds as od
 import props_model as pm
 
@@ -99,9 +100,17 @@ def _player_lines(R: dict, market: str, season: int) -> pd.DataFrame:
 
 
 def _ou_summary(g: pd.DataFrame) -> str:
-    """'actual avg vs line avg · overs (%) / unders (%)' for a block of lined games (same games for both averages)."""
+    """'O n (%) · U n (%)' for a block of lined games."""
     n = len(g); no = int((g["margin"] > 0).sum()); nu = int((g["margin"] < 0).sum())
-    return f"{g['actual'].mean():.1f} vs {g['line'].mean():.1f} · {no} ({no / n:.0%}) / {nu} ({nu / n:.0%})"
+    return f"O {no} ({no / n:.0%}) · U {nu} ({nu / n:.0%})"
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _def_stats(season: int) -> pd.DataFrame:
+    try:
+        return ds.compute(season)
+    except Exception:
+        return pd.DataFrame()
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -548,7 +557,7 @@ REC_MARKETS = ("receptions", "rec_yards")
 
 def log_widths(columns, out_col: str | None = None, wide: int = 560) -> dict:
     """Narrow fixed widths for every column so the out column gets the room (px)."""
-    w = {"Wk": 40, "Opp": 48, "Result": 76, "Weather": 132, "Role": 48, "Snap %": 56}
+    w = {"Wk": 40, "Opp": 48, "Result": 76, "Weather": 132, "Role": 48, "Snap %": 56, "Tgt share": 66, "Car share": 66}
     cfg = {c: st.column_config.Column(width=w.get(c, 58)) for c in columns if c != out_col}
     if out_col in columns:
         cfg[out_col] = st.column_config.TextColumn(width=wide, help="Regulars who missed the game. WR/TE/RB: share of "
@@ -568,7 +577,10 @@ def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
         out_pos = ["WR", "TE", "RB", "OL"]
     else:
         h = H[(H["player_id"] == r["player_id"]) & (~H["upcoming"]) & (H["season"] == season)]
+        rush = market in ("carries", "rush_yards")
+        use = (h["carries"] / h["team_carries"].replace(0, np.nan)) if rush else (h["targets"] / h["team_targets"].replace(0, np.nan))
         log = pd.DataFrame({"Wk": h["week"], "Opp": h["opp"], "Role": h["role"], "Snap %": h["offense_pct"],
+                            ("Car share" if rush else "Tgt share"): use,
                             "Tgt": h["targets"], "Rec": h["receptions"], "Rec yds": h["receiving_yards"],
                             "Car": h["carries"], "Rush yds": h["rushing_yards"]})
         out_pos = ["QB", "WR", "TE", "RB"] if market in REC_MARKETS else ["QB", "WR", "TE", "RB", "OL"]
@@ -583,11 +595,12 @@ def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
                                                                    R.get("absences"), R.get("roster")).items()})
         log[out_label] = [tm.get((t, w), "") or "—" for t, w in zip(h["team"], h["week"])]
     if len(log):
-        num = [c for c in log.columns if c not in ("Wk", "Opp", "Role", "Snap %", "Result", "Weather", out_label)]
-        avg = pd.DataFrame([{"Wk": "Avg", "Opp": "", **{c: log[c].mean() for c in num}}])
+        pct = [c for c in ("Snap %", "Tgt share", "Car share") if c in log.columns]
+        num = [c for c in log.columns if c not in ("Wk", "Opp", "Role", "Result", "Weather", out_label, *pct)]
+        avg = pd.DataFrame([{"Wk": "Avg", "Opp": "", **{c: log[c].mean() for c in num + pct}}])
         out = pd.concat([log.sort_values("Wk", ascending=False).astype({"Wk": str}), avg], ignore_index=True)
         fmt = {c: "{:.0f}" for c in num}
-        fmt.update({"Snap %": "{:.0%}"})
+        fmt.update({c: "{:.0%}" for c in pct})
         st.dataframe(out.style.format(fmt, na_rep="—").format({c: "{:.1f}" for c in num}, subset=pd.IndexSlice[out.index[-1:], num]),
                      hide_index=True, width="stretch", column_config=log_widths(out.columns, out_label),
                      height=35 * (len(out) + 1) + 3)   # full height: no inner scroll bar
@@ -730,13 +743,14 @@ def render():
 
     show = pd.DataFrame({
         "Player": df["Player"], "Pos": df["Pos"], "Game": df["Game"],
-        "Season vs line": [s_ if isinstance(s_, str) else (f"{v:.1f} · no lines" if v == v else "—")
-                           for s_, v in zip(df["season_lines"], df["season_pg"])],
-        "Last 4 vs line": [s_ if isinstance(s_, str) else (f"{v:.1f} · no lines" if v == v else "—")
-                           for s_, v in zip(df["l4_lines"], df["l4_pg"])],
-        "Usage": df["Usage"], "Opp allows": df["opp_text"],
-        "Proj": df["mu"], "Line": df["line"], "Flags": df["Flags"],
+        "Season vs line": [s_ if isinstance(s_, str) else "no lines" for s_ in df["season_lines"]],
+        "Opp allows": df["opp_text"],
     })
+    DS = _def_stats(int(R["players"]["season"].max()))
+    dcols = [ds.STATS[c][0] for c in ds.MARKET_STATS.get(market, [])] if len(DS) else []
+    for c in (ds.MARKET_STATS.get(market, []) if len(DS) else []):   # the defense he faces this week
+        show[ds.STATS[c][0]] = [ds.text(DS, c, o) for o in df["opp"]]
+    show = show.assign(Proj=df["mu"], Line=df["line"], Flags=df["Flags"])
     for c in ["Line"]:  # None -> NaN so blanks show as "—"
         show[c] = pd.to_numeric(show[c], errors="coerce")
     fmt = {"Proj": "{:.1f}", "Line": "{:.1f}"}
@@ -761,15 +775,12 @@ def render():
           "Proj": st.column_config.NumberColumn(width=52, help="Model projection. Shaded by distance from the line: "
                                                 "red = projection under the line, green = over; no shade within 5%, "
                                                 "darkest at 30%+. Sorted by that gap.\n\n" + _track_help(market)),
-          "Season vs line": st.column_config.TextColumn(width=225, help="Games this season with a DraftKings line: "
-                                                        "average actual vs average line · overs (%) / unders (%). Both "
-                                                        "averages use the same games. 'no lines': per game over all games "
-                                                        "played (any offensive snap). Click for the game log."),
-          "Last 4 vs line": st.column_config.TextColumn(width=225, help="Last 4 games with a DraftKings line: average "
-                                                        "actual vs average line · overs (%) / unders (%). 'no lines': last 4 "
-                                                        "games played. Click for the game log."),
+          "Season vs line": st.column_config.TextColumn(width=140, help="Games this season with a DraftKings line: "
+                                                        "overs (%) · unders (%). Click for the game-by-game line log."),
           "Line": st.column_config.NumberColumn(width=50),
-          "Usage": st.column_config.TextColumn(width=104, help=usage_help),
+          **{ds.STATS[c][0]: st.column_config.TextColumn(width=104, help=ds.STATS[c][1] + ". This season, rank of 32 "
+                                                          "(1st = toughest for the offense).")
+             for c in ds.MARKET_STATS.get(market, [])},
           "Opp allows": st.column_config.TextColumn(width=110, help="Per game this season (rank of 32 defenses, 1st = toughest, 32nd = easiest). "
                                                        "RB = all non-QB rushing."),
           "Flags": st.column_config.TextColumn(width=420, help="Injury status, wind 15+ mph, cold under 40F and rain chance 50%+ (forecast, outdoor games; rain is info only; cold lowers passing/receiving and raises RB rushing from 50F down), DK +/-N vs mkt (DraftKings' line minus the median of 3+ other books, whatever Book is selected; needs an Odds pull; shown at 1.5+ yards or 0.5+ catches/carries; at DK, unders went 56-58% when DK was 1.5+ yards above the market in 2023-26)." + _mkt_record() + _box_record() + " Also: off bye, rest +/- (days of rest vs opponent, 3+ apart; info only), 2 straight 15+ under/over line (last two lined games; after two big unders, overs hit 56% in 2023-26), OL out / opp D out (missing starters from the injury report; only opposing CBs out changes a projection: QB passing +4% each), small sample, new team, returning, teammates out")}
@@ -783,7 +794,7 @@ def render():
         i, col = cells[0]
         if col == "Opp allows":
             token, action = ("def", market, df.iloc[i]["opp"]), "def"
-        elif col in ("Season vs line", "Last 4 vs line"):
+        elif col == "Season vs line":
             token, action = ("lines", market, df.iloc[i]["player_id"]), "lines"
         elif col == "Player":
             token, action = ("player", market, df.iloc[i]["player_id"]), "player"
