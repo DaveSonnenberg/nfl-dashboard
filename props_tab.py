@@ -106,11 +106,15 @@ def _ou_summary(g: pd.DataFrame) -> str:
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def _def_stats(season: int) -> pd.DataFrame:
+def _def_all(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     try:
-        return ds.compute(season)
+        return ds.compute_all(season)
     except Exception:
-        return pd.DataFrame()
+        return pd.DataFrame(), pd.DataFrame()
+
+
+def _def_stats(season: int) -> pd.DataFrame:
+    return _def_all(season)[0]
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -557,7 +561,8 @@ REC_MARKETS = ("receptions", "rec_yards")
 
 def log_widths(columns, out_col: str | None = None, wide: int = 560) -> dict:
     """Narrow fixed widths for every column so the out column gets the room (px)."""
-    w = {"Wk": 40, "Opp": 48, "Result": 76, "Weather": 132, "Role": 48, "Snap %": 56, "Tgt share": 66, "Car share": 66}
+    w = {"Wk": 40, "Opp": 48, "Result": 76, "Weather": 132, "Role": 48, "Snap %": 56, "Tgt share": 66, "Car share": 66,
+         "Opp Sack+hit % (season)": 96, "Sack+hit % (game)": 86, "Opp Blitz % (season)": 86, "Blitz % (game)": 72}
     cfg = {c: st.column_config.Column(width=w.get(c, 58)) for c in columns if c != out_col}
     if out_col in columns:
         cfg[out_col] = st.column_config.TextColumn(width=wide, help="Regulars who missed the game. WR/TE/RB: share of "
@@ -574,6 +579,13 @@ def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
         h = h[(h["qb_id"] == r["player_id"]) & h["played"] & (h["season"] == season)]
         log = pd.DataFrame({"Wk": h["week"], "Opp": h["opp"], "Att": h["attempts"], "Pass yds": h["passing_yards"],
                             "Car": h["carries"], "Rush yds": h["rushing_yards"]})
+        DS, DG = _def_all(int(season))
+        if len(DS):   # opponent's season rates, then what it did in this game
+            gi = DG.set_index(["game_id", "defteam"]) if len(DG) else None
+            for c, lab in [("sackhit", "Sack+hit"), ("blitz", "Blitz")]:
+                log[f"Opp {lab} % (season)"] = h["opp"].map(DS[c]).to_numpy()
+                log[f"{lab} % (game)"] = ([gi[c].get((g, o), np.nan) for g, o in zip(h["game_id"], h["opp"])]
+                                          if gi is not None and c in gi else np.nan)
         out_pos = ["WR", "TE", "RB", "OL"]
     else:
         h = H[(H["player_id"] == r["player_id"]) & (~H["upcoming"]) & (H["season"] == season)]
@@ -595,7 +607,7 @@ def _game_log(R: dict, r: dict, market: str = "rec_yards") -> None:
                                                                    R.get("absences"), R.get("roster")).items()})
         log[out_label] = [tm.get((t, w), "") or "—" for t, w in zip(h["team"], h["week"])]
     if len(log):
-        pct = [c for c in ("Snap %", "Tgt share", "Car share") if c in log.columns]
+        pct = [c for c in log.columns if c in ("Snap %", "Tgt share", "Car share") or " % (" in c]
         num = [c for c in log.columns if c not in ("Wk", "Opp", "Role", "Result", "Weather", out_label, *pct)]
         avg = pd.DataFrame([{"Wk": "Avg", "Opp": "", **{c: log[c].mean() for c in num + pct}}])
         out = pd.concat([log.sort_values("Wk", ascending=False).astype({"Wk": str}), avg], ignore_index=True)

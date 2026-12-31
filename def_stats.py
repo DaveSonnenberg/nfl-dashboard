@@ -42,6 +42,11 @@ def _pbp(season: int) -> pd.DataFrame:
 
 def compute(season: int, qb_ids: set[str] | None = None) -> pd.DataFrame:
     """One row per defense: the STATS columns plus <col>_rank (1 = toughest)."""
+    return compute_all(season, qb_ids)[0]
+
+
+def compute_all(season: int, qb_ids: set[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(season table by defense, per-game table by game_id + defteam with sackhit and blitz)."""
     import nflreadpy as nfl
     p = _pbp(season)
     p = p[(p["season_type"] == "REG") & (p["two_point_attempt"] != 1) & p["defteam"].notna()]
@@ -62,18 +67,23 @@ def compute(season: int, qb_ids: set[str] | None = None) -> pd.DataFrame:
         "ypc": run.groupby("defteam")["yards_gained"].sum() / run.groupby("defteam").size(),
         "expl": run.assign(x=(run["yards_gained"] >= 10).astype(float)).groupby("defteam")["x"].mean(),
     })
+    dbx = db.assign(x=((db["sack"] == 1) | (db["qb_hit"] == 1)).astype(float))
+    G = pd.DataFrame({"sackhit": dbx.groupby(["game_id", "defteam"])["x"].mean()})
     try:
         f = nfl.load_ftn_charting([season]).select(["nflverse_game_id", "nflverse_play_id", "n_blitzers"]).to_pandas()
         f = f.rename(columns={"nflverse_game_id": "game_id", "nflverse_play_id": "play_id"})
         f["play_id"] = pd.to_numeric(f["play_id"], errors="coerce")
         b = db.assign(play_id=pd.to_numeric(db["play_id"], errors="coerce")).merge(f, on=["game_id", "play_id"])
         b = b[b["n_blitzers"].notna()]
-        D["blitz"] = b.assign(x=(pd.to_numeric(b["n_blitzers"], errors="coerce") > 0).astype(float)).groupby("defteam")["x"].mean()
+        b = b.assign(x=(pd.to_numeric(b["n_blitzers"], errors="coerce") > 0).astype(float))
+        D["blitz"] = b.groupby("defteam")["x"].mean()
+        G["blitz"] = b.groupby(["game_id", "defteam"])["x"].mean()
     except Exception:
         D["blitz"] = np.nan
+        G["blitz"] = np.nan
     for c, (_, _, tough_high, _) in STATS.items():
         D[c + "_rank"] = D[c].rank(ascending=not tough_high, method="min")
-    return D
+    return D, G.reset_index()
 
 
 def text(D: pd.DataFrame, col: str, team) -> str:
